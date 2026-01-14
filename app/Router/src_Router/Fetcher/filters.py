@@ -31,11 +31,13 @@ def row_to_proxy(row):
 
     score = safe_int(row.get("Score", 0))
     sessions = safe_int(row.get("NumVpnSessions", row.get("NumSessions", None)), 999999)
+    country = normalize_text(row.get("CountryLong", row.get("Country", "")))
     port = safe_int(row.get("OpenVPN_Port", row.get("Port", 0)))
     return {
         "ip": ip,
         "port": port,
         "score": score,
+        "country": country,
         "operator": operator,
         "ovpn_config": ovpn_config,
         "sessions": sessions,

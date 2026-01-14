@@ -1,0 +1,102 @@
+import logging
+import os
+
+from flask import Blueprint, jsonify, request
+
+from ..Db.manager import WebDB
+from ..Ovpn.patch import ensure_data_ciphers
+from ..Util.validate import parse_int, parse_ip, parse_port, require_fields
+from .dock import DockerHandler
+
+
+api = Blueprint("api", __name__)
+
+
+def _write_ovpn(path: str, config: str) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    patched = ensure_data_ciphers(config)
+    tmp_path = f"{path}.tmp"
+    with open(tmp_path, "w", encoding="utf-8") as handle:
+        handle.write(patched)
+    os.replace(tmp_path, path)
+
+
+def register_routes(app, settings):
+    db = WebDB(settings.db_path)
+    docker_handler = DockerHandler(settings.gluetun_container)
+
+    @api.get("/nodes")
+    def list_nodes():
+        source = request.args.get("source", "all")
+        if source not in {"all", "auto", "manual"}:
+            return jsonify({"error": "invalid source"}), 400
+        nodes = db.list_nodes(source)
+        return jsonify(nodes)
+
+    @api.post("/manual-nodes")
+    def add_manual_node():
+        payload = request.get_json(silent=True) or {}
+        try:
+            require_fields(payload, ["ip", "port", "ovpn_config"])
+            ip = parse_ip(payload.get("ip"))
+            port = parse_port(payload.get("port"))
+            score = parse_int(payload.get("score"), 0)
+            sessions = parse_int(payload.get("sessions"), 0)
+            country = (payload.get("country") or "").strip()
+            ovpn_config = payload.get("ovpn_config", "").strip()
+            node = {
+                "ip": ip,
+                "port": port,
+                "score": score,
+                "sessions": sessions,
+                "country": country,
+                "ovpn_config": ovpn_config,
+                "operator": "manual",
+            }
+            db.add_manual_node(node)
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify({"status": "ok"})
+
+    @api.delete("/manual-nodes/<ip>")
+    def delete_manual_node(ip: str):
+        try:
+            ip = parse_ip(ip)
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        db.delete_manual_node(ip)
+        return jsonify({"status": "ok"})
+
+    @api.get("/ha-policy")
+    def get_policy():
+        return jsonify({"strategy": db.get_policy()})
+
+    @api.put("/ha-policy")
+    def set_policy():
+        payload = request.get_json(silent=True) or {}
+        strategy = (payload.get("strategy") or "").strip()
+        if strategy not in {"auto_first", "manual_first", "mixed"}:
+            return jsonify({"error": "invalid strategy"}), 400
+        db.set_policy(strategy)
+        return jsonify({"status": "ok"})
+
+    @api.post("/connect")
+    def connect_node():
+        payload = request.get_json(silent=True) or {}
+        ip = payload.get("ip")
+        if not ip:
+            return jsonify({"error": "missing ip"}), 400
+        node = db.get_node_with_config(ip)
+        if not node:
+            return jsonify({"error": "node not found"}), 404
+        if not node.get("ovpn_config"):
+            return jsonify({"error": "ovpn_config missing"}), 400
+        try:
+            _write_ovpn(settings.ovpn_path, node["ovpn_config"])
+            docker_handler.restart()
+        except Exception as exc:
+            logging.exception("Connect failed")
+            return jsonify({"error": str(exc)}), 500
+        return jsonify({"status": "ok"})
+
+    app.register_blueprint(api, url_prefix="/api")

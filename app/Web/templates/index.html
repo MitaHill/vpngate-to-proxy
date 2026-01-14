@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>VPNGate 节点管理</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div id="app" class="page">
+    <header class="header">
+      <h1>VPNGate 节点管理</h1>
+      <div class="controls">
+        <label>
+          来源
+          <select v-model="source" @change="loadNodes">
+            <option value="all">全部</option>
+            <option value="auto">自动采集</option>
+            <option value="manual">手动添加</option>
+          </select>
+        </label>
+        <button type="button" @click="loadNodes">刷新</button>
+      </div>
+    </header>
+
+    <section class="panel">
+      <h2>高可用策略</h2>
+      <div class="policy">
+        <select v-model="policy" @change="updatePolicy">
+          <option value="auto_first">自动优先</option>
+          <option value="manual_first">手动优先</option>
+          <option value="mixed">混合模式</option>
+        </select>
+        <span class="hint">按会话数升序、质量分降序排序</span>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>节点列表</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>服务器IP</th>
+              <th>会话数</th>
+              <th>国家/地区</th>
+              <th>总分</th>
+              <th>来源</th>
+              <th>可用状态</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="node in nodes" :key="node.ip">
+              <td>{{ node.ip }}:{{ node.port }}</td>
+              <td>{{ node.sessions ?? '-' }}</td>
+              <td>{{ node.country || '-' }}</td>
+              <td>{{ node.score ?? '-' }}</td>
+              <td>{{ node.source }}</td>
+              <td>
+                <span v-if="node.status === 1">可用</span>
+                <span v-else>可疑</span>
+              </td>
+              <td class="actions">
+                <button type="button" @click="connect(node.ip)">连接</button>
+                <button v-if="node.source === 'manual'" type="button" class="ghost" @click="removeManual(node.ip)">删除</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>添加备用节点</h2>
+      <form class="form" @submit.prevent="addManual">
+        <div class="row">
+          <label>IP 地址
+            <input v-model="form.ip" placeholder="例如 1.2.3.4" required />
+          </label>
+          <label>端口
+            <input v-model.number="form.port" type="number" min="1" max="65535" placeholder="1194" required />
+          </label>
+          <label>会话数
+            <input v-model.number="form.sessions" type="number" min="0" placeholder="0" />
+          </label>
+          <label>国家/地区
+            <input v-model="form.country" placeholder="Japan" />
+          </label>
+          <label>质量分
+            <input v-model.number="form.score" type="number" min="0" placeholder="0" />
+          </label>
+        </div>
+        <label>OpenVPN 配置
+          <textarea v-model="form.ovpn_config" rows="6" placeholder="粘贴 .ovpn 配置内容" required></textarea>
+        </label>
+        <button type="submit">保存节点</button>
+      </form>
+    </section>
+
+    <p class="status" v-if="message">{{ message }}</p>
+  </div>
+
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
