@@ -35,6 +35,7 @@ def main() -> None:
         settings.scamalytics_url,
         settings.scamalytics_api_key,
         settings.scamalytics_timeout,
+        settings.scamalytics_workers,
     )
     risk_filter = RiskFilter(
         risk_client,
