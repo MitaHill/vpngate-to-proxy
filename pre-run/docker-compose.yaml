@@ -3,8 +3,7 @@ version: "3.9"
 x-service-defaults: &service-defaults
   restart: unless-stopped
 
-x-vpn-volume: &vpn-volume
-  - vpn-data:/config
+x-vpn-volume: &vpn-volume "vpn-data:/config"
 
 x-gluetun-env: &gluetun-env
   VPN_SERVICE_PROVIDER: custom
@@ -63,7 +62,8 @@ services:
     cap_add:
       - NET_ADMIN
     privileged: true
-    volumes: *vpn-volume
+    volumes:
+      - *vpn-volume
     ports:
       - "${SHADOWSOCKS_PORT}:${SHADOWSOCKS_PORT}"
     environment: *gluetun-env
