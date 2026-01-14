@@ -79,18 +79,18 @@ class WebDB:
                 )
                 """
             )
-            cur.execute(
-                """
-                INSERT OR IGNORE INTO standby_policy (id, region, session_order, exclude_official)
-                VALUES (1, '', 'asc', 0)
-                """
-            )
             cur.execute("PRAGMA table_info(standby_policy);")
             existing = {row[1] for row in cur.fetchall()}
             if "exclude_official" not in existing:
                 cur.execute(
                     "ALTER TABLE standby_policy ADD COLUMN exclude_official INTEGER DEFAULT 0;"
                 )
+            cur.execute(
+                """
+                INSERT OR IGNORE INTO standby_policy (id, region, session_order, exclude_official)
+                VALUES (1, '', 'asc', 0)
+                """
+            )
             cur.execute(
                 """
                 CREATE TABLE IF NOT EXISTS ss_settings (
