@@ -1,5 +1,3 @@
-version: "3.9"
-
 x-service-defaults: &service-defaults
   restart: unless-stopped
 
@@ -64,7 +62,7 @@ services:
 
   manager:
     <<: *service-defaults
-    image: vpngate-manager:local
+    image: kindmitaishere/vpngate-to-proxy:router-26.1.14
     container_name: vpngate-manager
     depends_on:
       - gluetun
@@ -77,4 +75,5 @@ services:
 
 volumes:
   vpn-data:
+    external: true
     name: vpn-data
