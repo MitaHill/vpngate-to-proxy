@@ -7,6 +7,8 @@ from src_Router.Dockerer.handler import DockerHandler
 from src_Router.Fetcher.fetcher import Fetcher
 from src_Router.Log.setup import setup_logging
 from src_Router.Monitor.monitor import Monitor
+from src_Router.Proxy.sslocal import start_ss_local
+from src_Router.Proxy.watch import watch_process
 from src_Router.Utils.threading import run_thread
 
 
@@ -14,6 +16,16 @@ def main() -> None:
     load_env()
     settings = load_settings()
     setup_logging(settings.log_dir)
+
+    ss_process = start_ss_local(
+        settings.ss_server_host,
+        settings.ss_server_port,
+        settings.ss_local_host,
+        settings.ss_local_port,
+        settings.ss_password,
+        settings.ss_cipher,
+    )
+    run_thread("SSLocalWatch", lambda: watch_process("ss-local", ss_process))
 
     db = DBManager(settings.db_path)
     docker_handler = DockerHandler(settings.gluetun_container)
