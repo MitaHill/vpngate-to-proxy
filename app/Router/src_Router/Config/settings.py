@@ -2,10 +2,6 @@ from dataclasses import dataclass
 
 from .constants import (
     DEFAULT_SOCKS_HOST,
-    DEFAULT_SCAMALYTICS_MAX_SCORE,
-    DEFAULT_SCAMALYTICS_TIMEOUT,
-    DEFAULT_SCAMALYTICS_URL,
-    DEFAULT_SCAMALYTICS_WORKERS,
     DEFAULT_SS_CIPHER,
     DEFAULT_SS_LOCAL_HOST,
     DEFAULT_SS_LOCAL_PORT,
@@ -31,11 +27,6 @@ class Settings:
     ss_local_port: int
     ss_password: str
     ss_cipher: str
-    scamalytics_url: str
-    scamalytics_max_score: int
-    scamalytics_timeout: int
-    scamalytics_workers: int
-    scamalytics_api_key: str
     fetch_interval: int
     check_interval: int
     check_timeout: int
@@ -59,17 +50,6 @@ def load_settings() -> Settings:
         ss_local_port=get_env_int("SS_LOCAL_PORT", DEFAULT_SS_LOCAL_PORT),
         ss_password=get_env_str("SHADOWSOCKS_PASSWORD", DEFAULT_SS_PASSWORD),
         ss_cipher=get_env_str("SHADOWSOCKS_CIPHER", DEFAULT_SS_CIPHER),
-        scamalytics_url=get_env_str("SCAMALYTICS_URL", DEFAULT_SCAMALYTICS_URL),
-        scamalytics_max_score=get_env_int(
-            "SCAMALYTICS_MAX_SCORE", DEFAULT_SCAMALYTICS_MAX_SCORE
-        ),
-        scamalytics_timeout=get_env_int(
-            "SCAMALYTICS_TIMEOUT", DEFAULT_SCAMALYTICS_TIMEOUT
-        ),
-        scamalytics_workers=get_env_int(
-            "SCAMALYTICS_WORKERS", DEFAULT_SCAMALYTICS_WORKERS
-        ),
-        scamalytics_api_key=get_env_str("SCAMALYTICS_API_KEY", ""),
         fetch_interval=get_env_int("FETCH_INTERVAL", 3600),
         check_interval=get_env_int("CHECK_INTERVAL", 10),
         check_timeout=get_env_int("CHECK_TIMEOUT", 5),

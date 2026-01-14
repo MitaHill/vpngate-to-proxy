@@ -30,6 +30,9 @@ def row_to_proxy(row):
         return None
 
     score = safe_int(row.get("Score", 0))
+    sessions = safe_int(row.get("NumVpnSessions", row.get("NumSessions", None)), -1)
+    if sessions != 0:
+        return None
     port = safe_int(row.get("OpenVPN_Port", row.get("Port", 0)))
     return {
         "ip": ip,
@@ -40,7 +43,7 @@ def row_to_proxy(row):
     }
 
 
-def collect_proxies(csv_text: str):
+def collect_proxies(csv_text: str, top_n: int):
     df = load_dataframe(csv_text)
     if "OpenVPN_ConfigData_Base64" not in df.columns or "IP" not in df.columns:
         raise RuntimeError("CSV missing required columns")
@@ -51,14 +54,8 @@ def collect_proxies(csv_text: str):
         if proxy:
             proxies.append(proxy)
 
-    if not proxies:
-        raise RuntimeError("No valid proxies parsed from CSV")
-    return proxies
-
-
-def select_top(proxies, top_n: int):
     proxies.sort(key=lambda p: p["score"], reverse=True)
     top = proxies[: top_n]
     if not top:
-        raise RuntimeError("No proxies available after filtering")
+        raise RuntimeError("No valid proxies parsed from CSV")
     return top
