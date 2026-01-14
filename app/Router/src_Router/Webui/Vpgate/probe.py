@@ -6,10 +6,13 @@ from src_Router.Probe.tcp import is_reachable
 def probe_nodes(nodes, timeout: int, workers: int):
     results = {}
     with ThreadPoolExecutor(max_workers=workers) as executor:
-        future_map = {
-            executor.submit(is_reachable, node["ip"], node["port"], timeout): node
-            for node in nodes
-        }
+        future_map = {}
+        for node in nodes:
+            if not node.get("port"):
+                results[f"{node['ip']}:{node['port']}"] = False
+                continue
+            future = executor.submit(is_reachable, node["ip"], node["port"], timeout)
+            future_map[future] = node
         for future in as_completed(future_map):
             node = future_map[future]
             key = f"{node['ip']}:{node['port']}"
