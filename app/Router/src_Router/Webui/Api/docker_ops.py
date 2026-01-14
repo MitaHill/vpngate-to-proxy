@@ -36,6 +36,21 @@ class DockerOps:
         exposed_ports = list(port_bindings.keys())
 
         binds = host_cfg.get("Binds")
+        if not binds:
+            mounts = attrs.get("Mounts") or []
+            rebuilt = []
+            for mount in mounts:
+                src = mount.get("Source")
+                if mount.get("Type") == "volume":
+                    src = mount.get("Name") or src
+                dst = mount.get("Destination")
+                if not src or not dst:
+                    continue
+                entry = f"{src}:{dst}"
+                if not mount.get("RW", True):
+                    entry = f"{entry}:ro"
+                rebuilt.append(entry)
+            binds = rebuilt or None
         cap_add = host_cfg.get("CapAdd")
         privileged = host_cfg.get("Privileged", False)
         restart_policy = host_cfg.get("RestartPolicy")
