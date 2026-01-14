@@ -39,7 +39,8 @@ class ProbeRunner:
         return len(reachable)
 
     def _check_node(self, node) -> bool:
+        success = False
         for _ in range(self.attempts):
-            if not is_reachable(node["ip"], node["port"], self.timeout):
-                return False
-        return True
+            if is_reachable(node["ip"], node["port"], self.timeout):
+                success = True
+        return success
