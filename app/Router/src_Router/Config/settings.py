@@ -2,7 +2,10 @@ from dataclasses import dataclass
 
 from .constants import (
     DEFAULT_SOCKS_HOST,
+    DEFAULT_MAINTENANCE_INTERVAL,
+    DEFAULT_PROBE_ATTEMPTS,
     DEFAULT_PROBE_TIMEOUT,
+    DEFAULT_PROBE_WORKERS,
     DEFAULT_SS_CIPHER,
     DEFAULT_SS_LOCAL_HOST,
     DEFAULT_SS_LOCAL_PORT,
@@ -29,12 +32,13 @@ class Settings:
     ss_password: str
     ss_cipher: str
     probe_timeout: int
-    fetch_interval: int
+    probe_attempts: int
+    probe_workers: int
+    maintenance_interval: int
     check_interval: int
     check_timeout: int
     fail_threshold: int
     cool_down: int
-    top_n: int
     gluetun_container: str
     log_dir: str
 
@@ -53,12 +57,16 @@ def load_settings() -> Settings:
         ss_password=get_env_str("SHADOWSOCKS_PASSWORD", DEFAULT_SS_PASSWORD),
         ss_cipher=get_env_str("SHADOWSOCKS_CIPHER", DEFAULT_SS_CIPHER),
         probe_timeout=get_env_int("PROBE_TIMEOUT", DEFAULT_PROBE_TIMEOUT),
-        fetch_interval=get_env_int("FETCH_INTERVAL", 3600),
+        probe_attempts=get_env_int("PROBE_ATTEMPTS", DEFAULT_PROBE_ATTEMPTS),
+        probe_workers=get_env_int("PROBE_WORKERS", DEFAULT_PROBE_WORKERS),
+        maintenance_interval=get_env_int(
+            "MAINTENANCE_INTERVAL",
+            DEFAULT_MAINTENANCE_INTERVAL,
+        ),
         check_interval=get_env_int("CHECK_INTERVAL", 10),
         check_timeout=get_env_int("CHECK_TIMEOUT", 5),
         fail_threshold=get_env_int("FAIL_THRESHOLD", 3),
         cool_down=get_env_int("COOL_DOWN", 20),
-        top_n=get_env_int("TOP_N", 100),
         gluetun_container=get_env_str("GLUETUN_CONTAINER_NAME", "gluetun"),
         log_dir=get_env_str("LOG_DIR", "/app/Router/logs"),
     )

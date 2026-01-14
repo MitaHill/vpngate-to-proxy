@@ -2,11 +2,15 @@ import logging
 
 from src_Router.Config.env import load_env
 from src_Router.Config.settings import load_settings
+from src_Router.AllNodes.syncer import AllNodesSyncer
+from src_Router.Backup.syncer import BackupSyncer
 from src_Router.DataBase.manager import DBManager
 from src_Router.Dockerer.handler import DockerHandler
-from src_Router.Fetcher.fetcher import Fetcher
 from src_Router.Log.setup import setup_logging
+from src_Router.Maintain.loop import MaintenanceLoop
+from src_Router.Maintain.state import TaskState
 from src_Router.Monitor.monitor import Monitor
+from src_Router.Probe.runner import ProbeRunner
 from src_Router.Proxy.sslocal import start_ss_local
 from src_Router.Proxy.watch import watch_process
 from src_Router.Utils.threading import run_thread
@@ -29,13 +33,14 @@ def main() -> None:
 
     db = DBManager(settings.db_path)
     docker_handler = DockerHandler(settings.gluetun_container)
-    fetcher = Fetcher(
+    syncer = AllNodesSyncer(db, settings.vpngate_url)
+    prober = ProbeRunner(
         db,
-        settings.vpngate_url,
-        settings.fetch_interval,
-        settings.top_n,
         settings.probe_timeout,
+        settings.probe_attempts,
+        settings.probe_workers,
     )
+    backup = BackupSyncer(db, max_backups=10)
     monitor = Monitor(
         db,
         docker_handler,
@@ -47,9 +52,17 @@ def main() -> None:
         settings.fail_threshold,
         settings.cool_down,
     )
+    state = TaskState()
+    maintainer = MaintenanceLoop(
+        syncer,
+        prober,
+        backup,
+        settings.maintenance_interval,
+        state,
+    )
 
-    run_thread("Fetcher", fetcher.run)
-    monitor.run()
+    run_thread("Monitor", monitor.run)
+    maintainer.run()
 
 
 if __name__ == "__main__":
