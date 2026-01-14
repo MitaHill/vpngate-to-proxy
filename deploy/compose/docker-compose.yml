@@ -17,6 +17,7 @@ services:
       - OPENVPN_CUSTOM_CONFIG=/config/client.ovpn
       - DNS_ADDRESS=127.0.0.1
       - DNS_KEEP_NAMESERVER=off
+      - FIREWALL_OUTBOUND_SUBNETS=8.8.8.8/32
       - DOT=on
       - DOT_PROVIDERS=google
       - BLOCK_MALICIOUS=off
