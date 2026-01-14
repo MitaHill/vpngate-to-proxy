@@ -71,6 +71,11 @@ services:
       - WEB_HOST=0.0.0.0
       - WEB_PORT=8080
       - WEB_PASSWORD=${WEB_PASSWORD:-kindmita}
+      - VPNGATE_URL=${VPNGATE_URL:-https://www.vpngate.net/api/iphone/}
+      - VPNGATE_CACHE_TTL=${VPNGATE_CACHE_TTL:-300}
+      - VPNGATE_LIST_LIMIT=${VPNGATE_LIST_LIMIT:-200}
+      - WEB_PROBE_TIMEOUT=${WEB_PROBE_TIMEOUT:-3}
+      - WEB_PROBE_WORKERS=${WEB_PROBE_WORKERS:-32}
     ports:
       - "8080:8080"
     volumes:

@@ -5,6 +5,8 @@ const app = createApp({
     return {
       nodes: [],
       source: 'all',
+      vpngateLimit: 200,
+      vpngateTotal: 0,
       policy: 'auto_first',
       message: '',
       form: {
@@ -30,12 +32,24 @@ const app = createApp({
   methods: {
     async loadNodes() {
       this.message = '';
-      const res = await fetch(`/api/nodes?source=${this.source}`);
+      let res;
+      if (this.source === 'vpngate') {
+        res = await fetch(`/api/vpngate-nodes?limit=${this.vpngateLimit}`);
+      } else {
+        res = await fetch(`/api/nodes?source=${this.source}`);
+      }
       if (!res.ok) {
         this.message = '加载节点失败';
         return;
       }
-      this.nodes = await res.json();
+      const data = await res.json();
+      if (this.source === 'vpngate') {
+        this.nodes = data.items || [];
+        this.vpngateTotal = data.total || 0;
+      } else {
+        this.nodes = data;
+        this.vpngateTotal = 0;
+      }
     },
     async loadPolicy() {
       const res = await fetch('/api/ha-policy');
@@ -109,10 +123,11 @@ const app = createApp({
     },
     async connect(ip) {
       this.message = '';
+      const source = this.source === 'vpngate' ? 'vpngate' : 'db';
       const res = await fetch('/api/connect', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ip }),
+        body: JSON.stringify({ ip, source }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -120,6 +135,12 @@ const app = createApp({
         return;
       }
       this.message = `已切换到 ${ip}`;
+    },
+    statusText(node) {
+      if (typeof node.probe_ok === 'boolean') {
+        return node.probe_ok ? '可用' : '不可用';
+      }
+      return node.status === 1 ? '可用' : '可疑';
     },
   },
 });

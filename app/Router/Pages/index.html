@@ -14,11 +14,17 @@
         <label>
           来源
           <select v-model="source" @change="loadNodes">
+            <option value="vpngate">VPNGate 实时</option>
             <option value="all">全部</option>
             <option value="auto">自动采集</option>
             <option value="manual">手动添加</option>
           </select>
         </label>
+        <label v-if="source === 'vpngate'">
+          显示数量
+          <input v-model.number="vpngateLimit" type="number" min="1" max="2000" @change="loadNodes" />
+        </label>
+        <span v-if="source === 'vpngate'" class="hint">显示 [[ vpngateLimit ]] / [[ vpngateTotal ]]</span>
         <button type="button" @click="loadNodes">刷新</button>
       </div>
     </header>
@@ -76,8 +82,7 @@
               <td>[[ node.score ?? '-' ]]</td>
               <td>[[ node.source ]]</td>
               <td>
-                <span v-if="node.status === 1">可用</span>
-                <span v-else>可疑</span>
+                <span>[[ statusText(node) ]]</span>
               </td>
               <td class="actions">
                 <button type="button" @click="connect(node.ip)">连接</button>

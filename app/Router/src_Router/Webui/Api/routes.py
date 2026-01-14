@@ -6,10 +6,13 @@ from flask import Blueprint, jsonify, request
 from ..Db.manager import WebDB
 from ..Ovpn.patch import ensure_data_ciphers
 from ..Util.validate import parse_int, parse_ip, parse_port, require_fields
+from ..Vpgate.cache import VpngateCache
+from ..Vpgate.probe import probe_nodes
 from .docker_ops import DockerOps
 
 
 api = Blueprint("api", __name__)
+vpngate_cache = VpngateCache()
 
 
 def _write_ovpn(path: str, config: str) -> None:
@@ -32,6 +35,21 @@ def register_routes(app, settings):
             return jsonify({"error": "invalid source"}), 400
         nodes = db.list_nodes(source)
         return jsonify(nodes)
+
+    @api.get("/vpngate-nodes")
+    def list_vpngate_nodes():
+        limit = parse_int(request.args.get("limit"), settings.vpngate_limit)
+        if limit <= 0:
+            return jsonify({"error": "invalid limit"}), 400
+
+        nodes = vpngate_cache.get_nodes(settings.vpngate_url, settings.vpngate_cache_ttl)
+        nodes.sort(key=lambda n: (n["sessions"], -n["score"]))
+        total = len(nodes)
+        nodes = nodes[:limit]
+        nodes = probe_nodes(nodes, settings.probe_timeout, settings.probe_workers)
+        for node in nodes:
+            node["source"] = "vpngate"
+        return jsonify({"total": total, "items": nodes})
 
     @api.post("/manual-nodes")
     def add_manual_node():
@@ -124,15 +142,22 @@ def register_routes(app, settings):
     def connect_node():
         payload = request.get_json(silent=True) or {}
         ip = payload.get("ip")
+        source = payload.get("source", "db")
         if not ip:
             return jsonify({"error": "missing ip"}), 400
-        node = db.get_node_with_config(ip)
-        if not node:
-            return jsonify({"error": "node not found"}), 404
-        if not node.get("ovpn_config"):
-            return jsonify({"error": "ovpn_config missing"}), 400
+        if source == "vpngate":
+            ovpn_config = vpngate_cache.get_config(ip)
+            if not ovpn_config:
+                return jsonify({"error": "vpngate config not found"}), 404
+        else:
+            node = db.get_node_with_config(ip)
+            if not node:
+                return jsonify({"error": "node not found"}), 404
+            if not node.get("ovpn_config"):
+                return jsonify({"error": "ovpn_config missing"}), 400
+            ovpn_config = node["ovpn_config"]
         try:
-            _write_ovpn(settings.ovpn_path, node["ovpn_config"])
+            _write_ovpn(settings.ovpn_path, ovpn_config)
             docker_ops.restart(settings.gluetun_container)
         except Exception as exc:
             logging.exception("Connect failed")
