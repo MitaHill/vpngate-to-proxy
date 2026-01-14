@@ -31,3 +31,7 @@ export function fetchRegions() {
 export function connectNode(nodeKey) {
   return postJson('/api/connect', { node_key: nodeKey });
 }
+
+export function refreshBackupNodes(payload) {
+  return postJson('/api/backup-refresh', payload || {});
+}

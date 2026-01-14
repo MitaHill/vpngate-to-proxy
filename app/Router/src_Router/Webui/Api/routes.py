@@ -1,3 +1,4 @@
+import ipaddress
 import logging
 import os
 
@@ -96,6 +97,19 @@ def register_routes(app, settings):
         db.set_standby_policy(region, session_order, exclude_official)
         return jsonify({"status": "ok"})
 
+    @api.post("/backup-refresh")
+    def refresh_backup_nodes():
+        payload = request.get_json(silent=True) or {}
+        if payload:
+            region = (payload.get("region") or "").strip()
+            session_order = (payload.get("session_order") or "asc").strip().lower()
+            exclude_official = bool(payload.get("exclude_official", False))
+            if session_order not in {"asc", "desc"}:
+                return jsonify({"error": "invalid session order"}), 400
+            db.set_standby_policy(region, session_order, exclude_official)
+        count = _sync_backup_nodes()
+        return jsonify({"status": "ok", "count": count})
+
     @api.get("/shadowsocks")
     def get_shadowsocks():
         return jsonify(db.get_ss_settings())
@@ -170,3 +184,78 @@ def register_routes(app, settings):
         return jsonify({"status": "ok"})
 
     app.register_blueprint(api, url_prefix="/api")
+    def _is_official(ip: str | None) -> bool:
+        if not ip:
+            return False
+        try:
+            network = ipaddress.ip_network("217.100.37.0/24")
+            return ipaddress.ip_address(ip) in network
+        except ValueError:
+            return False
+
+    def _sync_backup_nodes(max_backups: int = 10):
+        policy = db.get_standby_policy()
+        region = policy.get("region", "")
+        order = policy.get("session_order", "asc")
+        exclude_official = bool(policy.get("exclude_official", False))
+
+        enabled = db.list_enabled_nodes()
+        if region:
+            enabled = [n for n in enabled if n.get("country") == region]
+        if exclude_official:
+            enabled = [n for n in enabled if not _is_official(n.get("ip"))]
+
+        if order == "desc":
+            enabled = sorted(
+                enabled,
+                key=lambda n: (
+                    n.get("sessions") is None,
+                    -(n.get("sessions") or 0),
+                    -(n.get("score") or 0),
+                ),
+            )
+        else:
+            enabled = sorted(
+                enabled,
+                key=lambda n: (
+                    n.get("sessions") is None,
+                    n.get("sessions") or 0,
+                    -(n.get("score") or 0),
+                ),
+            )
+
+        backup_rows = []
+        for idx, node in enumerate(enabled[:max_backups], start=1):
+            backup_rows.append(
+                {
+                    "slot": idx,
+                    "node_key": node.get("node_key"),
+                    "ip": node.get("ip"),
+                    "port": node.get("port"),
+                    "score": node.get("score"),
+                    "country": node.get("country"),
+                    "sessions": node.get("sessions"),
+                    "operator": node.get("operator"),
+                    "ovpn_config": node.get("ovpn_config"),
+                }
+            )
+
+        current = db.get_current_node()
+        if current and current.get("node_key"):
+            backup_rows.insert(
+                0,
+                {
+                    "slot": 0,
+                    "node_key": current.get("node_key"),
+                    "ip": current.get("ip"),
+                    "port": current.get("port"),
+                    "score": current.get("score"),
+                    "country": current.get("country"),
+                    "sessions": current.get("sessions"),
+                    "operator": current.get("operator"),
+                    "ovpn_config": current.get("ovpn_config"),
+                },
+            )
+
+        db.replace_backup_nodes(backup_rows)
+        return len(backup_rows)

@@ -163,6 +163,47 @@ class WebDB:
             )
             return [dict(row) for row in cur.fetchall()]
 
+    def replace_backup_nodes(self, nodes):
+        with self.lock:
+            cur = self.conn.cursor()
+            cur.execute("DELETE FROM backup_nodes;")
+            cur.executemany(
+                """
+                INSERT INTO backup_nodes (
+                    slot, node_key, ip, port, score, country, sessions, operator, ovpn_config, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                [
+                    (
+                        node["slot"],
+                        node.get("node_key"),
+                        node.get("ip"),
+                        node.get("port"),
+                        node.get("score"),
+                        node.get("country"),
+                        node.get("sessions"),
+                        node.get("operator"),
+                        node.get("ovpn_config"),
+                        datetime.utcnow().isoformat(),
+                    )
+                    for node in nodes
+                ],
+            )
+            self.conn.commit()
+
+    def get_current_node(self):
+        with self.lock:
+            cur = self.conn.cursor()
+            cur.execute(
+                """
+                SELECT slot, node_key, ip, port, score, country, sessions, operator, ovpn_config, updated_at
+                FROM backup_nodes
+                WHERE slot = 0
+                """
+            )
+            row = cur.fetchone()
+            return dict(row) if row else None
+
     def update_backup_order(self, ordered_keys):
         with self.lock:
             cur = self.conn.cursor()

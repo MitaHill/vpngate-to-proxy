@@ -1,4 +1,9 @@
-import { fetchRegions, fetchStandbyPolicy, updateStandbyPolicy } from '../api/nodes.js';
+import {
+  fetchRegions,
+  fetchStandbyPolicy,
+  refreshBackupNodes,
+  updateStandbyPolicy,
+} from '../api/nodes.js';
 
 export function standbyData() {
   return {
@@ -37,6 +42,14 @@ export function standbyMethods() {
         this.message = '备用节点策略已更新';
       } catch (err) {
         this.message = err.message || '更新备用节点策略失败';
+      }
+    },
+    async applyStandbyPolicy() {
+      try {
+        const data = await refreshBackupNodes(this.standby);
+        this.message = `已应用并刷新备用节点（${data.count}）`;
+      } catch (err) {
+        this.message = err.message || '应用备用节点策略失败';
       }
     },
   };
