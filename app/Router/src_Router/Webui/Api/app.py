@@ -10,6 +10,7 @@ def create_app(settings) -> Flask:
         __name__,
         template_folder="/app/Router/Pages",
         static_folder="/app/Router/Assets",
+        static_url_path="/static",
     )
 
     @app.before_request
