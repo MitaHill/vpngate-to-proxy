@@ -1,3 +1,4 @@
+import ipaddress
 import logging
 
 
@@ -10,10 +11,11 @@ class BackupSyncer:
         policy = self.db.get_standby_policy()
         region = policy.get("region", "")
         order = policy.get("session_order", "asc")
+        exclude_official = bool(policy.get("exclude_official", False))
 
         enabled = self.db.list_enabled_nodes()
         enabled_map = {n["node_key"]: n for n in enabled}
-        candidates = self._filter_candidates(enabled, region)
+        candidates = self._filter_candidates(enabled, region, exclude_official)
         candidates = self._sort_candidates(candidates, order)
 
         existing = [
@@ -26,6 +28,8 @@ class BackupSyncer:
             if not key or key not in enabled_map:
                 continue
             if region and enabled_map[key].get("country") != region:
+                continue
+            if exclude_official and self._is_official(enabled_map[key].get("ip")):
                 continue
             keep.append(enabled_map[key])
             seen.add(key)
@@ -54,10 +58,14 @@ class BackupSyncer:
         return len(backup_rows)
 
     @staticmethod
-    def _filter_candidates(nodes, region: str):
+    def _filter_candidates(nodes, region: str, exclude_official: bool):
         if not region:
-            return list(nodes)
-        return [node for node in nodes if node.get("country") == region]
+            filtered = list(nodes)
+        else:
+            filtered = [node for node in nodes if node.get("country") == region]
+        if not exclude_official:
+            return filtered
+        return [node for node in filtered if not BackupSyncer._is_official(node.get("ip"))]
 
     @staticmethod
     def _sort_candidates(nodes, order: str):
@@ -92,3 +100,13 @@ class BackupSyncer:
             "operator": node.get("operator"),
             "ovpn_config": node.get("ovpn_config"),
         }
+
+    @staticmethod
+    def _is_official(ip: str | None) -> bool:
+        if not ip:
+            return False
+        try:
+            network = ipaddress.ip_network("217.100.37.0/24")
+            return ipaddress.ip_address(ip) in network
+        except ValueError:
+            return False

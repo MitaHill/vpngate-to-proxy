@@ -16,6 +16,10 @@
             <option value="desc">从高到低</option>
           </select>
         </label>
+        <label class="checkbox">
+          <input type="checkbox" v-model="standby.exclude_official" @change="updateStandbyPolicy" />
+          排除 VPNGate 官方节点（217.100.37.0/24）
+        </label>
       </div>
       <span class="hint">备用节点筛选规则将应用于备用节点列表同步</span>
     </div>

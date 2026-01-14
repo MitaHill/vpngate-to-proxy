@@ -119,14 +119,15 @@ class DBManager:
                 CREATE TABLE IF NOT EXISTS standby_policy (
                     id INTEGER PRIMARY KEY,
                     region TEXT,
-                    session_order TEXT NOT NULL
+                    session_order TEXT NOT NULL,
+                    exclude_official INTEGER DEFAULT 0
                 )
                 """
             )
             cur.execute(
                 """
-                INSERT OR IGNORE INTO standby_policy (id, region, session_order)
-                VALUES (1, '', 'asc')
+                INSERT OR IGNORE INTO standby_policy (id, region, session_order, exclude_official)
+                VALUES (1, '', 'asc', 0)
                 """
             )
             cur.execute("CREATE INDEX IF NOT EXISTS idx_proxies_status ON proxies(status);")
@@ -159,6 +160,13 @@ class DBManager:
                 {
                     "country": "TEXT",
                     "sessions": "INTEGER",
+                },
+            )
+            self._ensure_columns(
+                cur,
+                "standby_policy",
+                {
+                    "exclude_official": "INTEGER",
                 },
             )
             self.conn.commit()
@@ -349,11 +357,17 @@ class DBManager:
     def get_standby_policy(self):
         with self.lock:
             cur = self.conn.cursor()
-            cur.execute("SELECT region, session_order FROM standby_policy WHERE id = 1;")
+            cur.execute(
+                "SELECT region, session_order, exclude_official FROM standby_policy WHERE id = 1;"
+            )
             row = cur.fetchone()
             if not row:
-                return {"region": "", "session_order": "asc"}
-            return {"region": row[0] or "", "session_order": row[1] or "asc"}
+                return {"region": "", "session_order": "asc", "exclude_official": False}
+            return {
+                "region": row[0] or "",
+                "session_order": row[1] or "asc",
+                "exclude_official": bool(row[2] or 0),
+            }
 
     def list_regions_enabled(self):
         with self.lock:

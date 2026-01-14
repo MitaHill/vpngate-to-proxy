@@ -74,16 +74,23 @@ class WebDB:
                 CREATE TABLE IF NOT EXISTS standby_policy (
                     id INTEGER PRIMARY KEY,
                     region TEXT,
-                    session_order TEXT NOT NULL
+                    session_order TEXT NOT NULL,
+                    exclude_official INTEGER DEFAULT 0
                 )
                 """
             )
             cur.execute(
                 """
-                INSERT OR IGNORE INTO standby_policy (id, region, session_order)
-                VALUES (1, '', 'asc')
+                INSERT OR IGNORE INTO standby_policy (id, region, session_order, exclude_official)
+                VALUES (1, '', 'asc', 0)
                 """
             )
+            cur.execute("PRAGMA table_info(standby_policy);")
+            existing = {row[1] for row in cur.fetchall()}
+            if "exclude_official" not in existing:
+                cur.execute(
+                    "ALTER TABLE standby_policy ADD COLUMN exclude_official INTEGER DEFAULT 0;"
+                )
             cur.execute(
                 """
                 CREATE TABLE IF NOT EXISTS ss_settings (
@@ -106,10 +113,12 @@ class WebDB:
         with self.lock:
             cur = self.conn.cursor()
             sql = """
-                SELECT node_key, ip, port, score, country, sessions, operator, ovpn_config, updated_at
-                FROM all_nodes
+                SELECT a.node_key, a.ip, a.port, a.score, a.country, a.sessions, a.operator, a.ovpn_config, a.updated_at,
+                       CASE WHEN e.node_key IS NULL THEN 0 ELSE 1 END AS enabled
+                FROM all_nodes a
+                LEFT JOIN enabled_nodes e ON a.node_key = e.node_key
             """
-            if limit:
+            if limit is not None:
                 sql += " LIMIT ?"
                 cur.execute(sql, (limit,))
             else:
@@ -126,10 +135,10 @@ class WebDB:
         with self.lock:
             cur = self.conn.cursor()
             sql = """
-                SELECT node_key, ip, port, score, country, sessions, operator, ovpn_config, checked_at
+                SELECT node_key, ip, port, score, country, sessions, operator, ovpn_config, checked_at, 1 AS enabled
                 FROM enabled_nodes
             """
-            if limit:
+            if limit is not None:
                 sql += " LIMIT ?"
                 cur.execute(sql, (limit,))
             else:
@@ -198,18 +207,28 @@ class WebDB:
     def get_standby_policy(self) -> dict:
         with self.lock:
             cur = self.conn.cursor()
-            cur.execute("SELECT region, session_order FROM standby_policy WHERE id = 1")
+            cur.execute(
+                "SELECT region, session_order, exclude_official FROM standby_policy WHERE id = 1"
+            )
             row = cur.fetchone()
             if not row:
-                return {"region": "", "session_order": "asc"}
-            return {"region": row[0] or "", "session_order": row[1] or "asc"}
+                return {
+                    "region": "",
+                    "session_order": "asc",
+                    "exclude_official": False,
+                }
+            return {
+                "region": row[0] or "",
+                "session_order": row[1] or "asc",
+                "exclude_official": bool(row[2] or 0),
+            }
 
-    def set_standby_policy(self, region: str, session_order: str) -> None:
+    def set_standby_policy(self, region: str, session_order: str, exclude_official: bool) -> None:
         with self.lock:
             cur = self.conn.cursor()
             cur.execute(
-                "UPDATE standby_policy SET region = ?, session_order = ? WHERE id = 1",
-                (region, session_order),
+                "UPDATE standby_policy SET region = ?, session_order = ?, exclude_official = ? WHERE id = 1",
+                (region, session_order, 1 if exclude_official else 0),
             )
             self.conn.commit()
 

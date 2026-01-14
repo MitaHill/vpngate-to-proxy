@@ -5,6 +5,7 @@ export function standbyData() {
     standby: {
       region: '',
       session_order: 'asc',
+      exclude_official: false,
     },
     regions: [],
   };
@@ -17,6 +18,7 @@ export function standbyMethods() {
         const data = await fetchStandbyPolicy();
         this.standby.region = data.region || '';
         this.standby.session_order = data.session_order || 'asc';
+        this.standby.exclude_official = Boolean(data.exclude_official);
       } catch (err) {
         this.message = err.message || '加载备用节点策略失败';
       }

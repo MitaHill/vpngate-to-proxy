@@ -90,9 +90,10 @@ def register_routes(app, settings):
         payload = request.get_json(silent=True) or {}
         region = (payload.get("region") or "").strip()
         session_order = (payload.get("session_order") or "asc").strip().lower()
+        exclude_official = bool(payload.get("exclude_official", False))
         if session_order not in {"asc", "desc"}:
             return jsonify({"error": "invalid session order"}), 400
-        db.set_standby_policy(region, session_order)
+        db.set_standby_policy(region, session_order, exclude_official)
         return jsonify({"status": "ok"})
 
     @api.get("/shadowsocks")

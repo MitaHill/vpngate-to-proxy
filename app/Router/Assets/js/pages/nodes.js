@@ -55,17 +55,17 @@ export function nodesMethods() {
         this.message = err.message || '连接失败';
       }
     },
-    statusText(_node) {
+    statusText(node) {
       if (this.page === 'nodes_all') {
-        return '未检测';
+        return node.enabled ? '可用' : '不可用';
       }
-      return '可用';
+      return node.enabled ? '可用' : '不可用';
     },
-    statusScore(_node) {
-      if (this.page === 'nodes_all') {
-        return 0;
+    statusScore(node) {
+      if (node.enabled) {
+        return 2;
       }
-      return 2;
+      return 0;
     },
     toggleSort(key) {
       toggleSort(this, key);

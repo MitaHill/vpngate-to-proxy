@@ -1,10 +1,6 @@
 {% extends "Shared/layout.html" %}
 {% block controls %}
-  <label>
-    显示数量
-    <input v-model.number="nodesLimit" type="number" min="0" max="5000" @change="loadAllNodes()" />
-  </label>
-  <span class="hint">显示 [[ nodesLimit === 0 ? '全部' : nodesLimit ]] / [[ nodesTotal ]]</span>
+  <span class="hint">显示全部 / [[ nodesTotal ]]</span>
   <button type="button" @click="loadAllNodes()">刷新</button>
 {% endblock %}
 {% block content %}

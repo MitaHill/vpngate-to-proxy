@@ -24,6 +24,7 @@ const app = createApp({
   mounted() {
     this.page = document.getElementById('app')?.dataset?.page || '';
     if (this.page === 'nodes_all') {
+      this.nodesLimit = 0;
       this.loadAllNodes();
     }
     if (this.page === 'nodes_enabled') {
