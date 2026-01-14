@@ -41,12 +41,12 @@ def create_app(settings) -> Flask:
 
     @app.get("/nodes/all")
     def all_nodes_page():
-        return render_template("all_nodes.html", active="nodes_all", page_title="全部节点")
+        return render_template("Nodes/all.html", active="nodes_all", page_title="全部节点")
 
     @app.get("/nodes/enabled")
     def enabled_nodes_page():
         return render_template(
-            "enabled_nodes.html",
+            "Nodes/enabled.html",
             active="nodes_enabled",
             page_title="可用节点",
         )
@@ -54,22 +54,34 @@ def create_app(settings) -> Flask:
     @app.get("/backup-nodes")
     def backup_nodes_page():
         return render_template(
-            "backup_nodes.html",
+            "Backup/list.html",
             active="backup",
             page_title="备用节点列表",
         )
 
     @app.get("/standby-policy")
     def standby_page():
-        return render_template("standby.html", active="standby", page_title="备用节点策略")
+        return render_template(
+            "Settings/standby.html",
+            active="standby",
+            page_title="备用节点策略",
+        )
 
     @app.get("/shadowsocks")
     def shadowsocks_page():
-        return render_template("shadowsocks.html", active="ss", page_title="Shadowsocks 配置")
+        return render_template(
+            "Settings/shadowsocks.html",
+            active="ss",
+            page_title="Shadowsocks 配置",
+        )
 
     @app.get("/gluetun-status")
     def gluetun_page():
-        return render_template("status.html", active="status", page_title="Gluetun 状态")
+        return render_template(
+            "Status/gluetun.html",
+            active="status",
+            page_title="Gluetun 状态",
+        )
 
     register_routes(app, settings)
     return app

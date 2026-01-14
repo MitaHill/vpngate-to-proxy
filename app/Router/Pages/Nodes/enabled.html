@@ -1,15 +1,15 @@
-{% extends "_layout.html" %}
+{% extends "Shared/layout.html" %}
 {% block controls %}
   <label>
     显示数量
-    <input v-model.number="nodesLimit" type="number" min="0" max="5000" @change="loadAllNodes()" />
+    <input v-model.number="nodesLimit" type="number" min="0" max="5000" @change="loadEnabledNodes()" />
   </label>
   <span class="hint">显示 [[ nodesLimit === 0 ? '全部' : nodesLimit ]] / [[ nodesTotal ]]</span>
-  <button type="button" @click="loadAllNodes()">刷新</button>
+  <button type="button" @click="loadEnabledNodes()">刷新</button>
 {% endblock %}
 {% block content %}
   <section class="panel">
-    <h2>全部节点</h2>
+    <h2>可用节点</h2>
     <div class="table-wrap">
       <table>
         <thead>
@@ -25,7 +25,7 @@
         </thead>
         <tbody>
           <tr v-for="node in sortedNodes" :key="node.node_key">
-            <td>[[ node.ip || '-' ]]:[[ node.port || '-' ]]</td>
+            <td>[[ node.ip ]]:[[ node.port ]]</td>
             <td>[[ node.sessions ?? '-' ]]</td>
             <td class="country" :title="node.country || '-'">[[ node.country || '-' ]]</td>
             <td>[[ node.score ?? '-' ]]</td>
