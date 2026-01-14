@@ -1,0 +1,5 @@
+docker
+requests
+pandas
+pysocks
+python-dotenv

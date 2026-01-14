@@ -1,0 +1,12 @@
+FROM python:3.10-slim
+
+ENV PYTHONUNBUFFERED=1
+WORKDIR /app/Router
+
+COPY app/Router/requirements.txt /app/Router/requirements.txt
+RUN pip install --no-cache-dir -r /app/Router/requirements.txt
+
+COPY app/Router/ /app/Router/
+RUN mkdir -p /app/Router/logs
+
+CMD ["python", "-u", "main.py"]

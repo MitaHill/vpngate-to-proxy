@@ -1,0 +1,46 @@
+version: "3.9"
+
+services:
+  gluetun:
+    image: qmcgaw/gluetun:latest
+    container_name: gluetun
+    cap_add:
+      - NET_ADMIN
+    privileged: true
+    volumes:
+      - vpn-data:/config
+    ports:
+      - "1080:1080"
+    environment:
+      - VPN_SERVICE_PROVIDER=custom
+      - VPN_TYPE=openvpn
+      - OPENVPN_CUSTOM_CONFIG=/config/client.ovpn
+    restart: unless-stopped
+
+  manager:
+    build:
+      context: ../..
+      dockerfile: deploy/manager/Dockerfile
+    container_name: vpngate-manager
+    depends_on:
+      - gluetun
+    environment:
+      - PYTHONUNBUFFERED=1
+      - GLUETUN_CONTAINER_NAME=gluetun
+      - OVPN_PATH=/config/client.ovpn
+      - DB_PATH=/config/proxies.db
+      - VPNGATE_URL=https://www.vpngate.net/api/iphone/
+      - TEST_URL=http://www.google.com/generate_204
+      - FETCH_INTERVAL=3600
+      - CHECK_INTERVAL=10
+      - CHECK_TIMEOUT=5
+      - FAIL_THRESHOLD=3
+      - COOL_DOWN=20
+    volumes:
+      - vpn-data:/config
+      - /var/run/docker.sock:/var/run/docker.sock
+    restart: unless-stopped
+
+volumes:
+  vpn-data:
+    name: vpn-data
