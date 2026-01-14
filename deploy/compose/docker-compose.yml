@@ -42,6 +42,11 @@ services:
       - VPNGATE_URL=https://www.vpngate.net/api/iphone/
       - TEST_URL=http://www.google.com/generate_204
       - SOCKS_HOST=${SOCKS_HOST:-127.0.0.1:1080}
+      - WEB_HOST=0.0.0.0
+      - WEB_PORT=8080
+      - WEB_PASSWORD=${WEB_PASSWORD:-kindmita}
+      - GLUETUN_LOG_LINES=${GLUETUN_LOG_LINES:-200}
+      - WEB_NODES_LIMIT=${WEB_NODES_LIMIT:-500}
       - SHADOWSOCKS_SERVER=${SHADOWSOCKS_SERVER:-gluetun}
       - SHADOWSOCKS_PASSWORD=${SHADOWSOCKS_PASSWORD:-vpngate}
       - SHADOWSOCKS_CIPHER=${SHADOWSOCKS_CIPHER:-chacha20-ietf-poly1305}
@@ -59,30 +64,8 @@ services:
     volumes:
       - vpn-data:/config
       - /var/run/docker.sock:/var/run/docker.sock
-    restart: unless-stopped
-
-  dashboard:
-    build:
-      context: ../..
-      dockerfile: deploy/web/Dockerfile
-    container_name: vpngate-web
-    depends_on:
-      - manager
-    environment:
-      - PYTHONUNBUFFERED=1
-      - DB_PATH=/config/proxies.db
-      - OVPN_PATH=/config/client.ovpn
-      - GLUETUN_CONTAINER_NAME=gluetun
-      - WEB_HOST=0.0.0.0
-      - WEB_PORT=8080
-      - WEB_PASSWORD=${WEB_PASSWORD:-kindmita}
-      - GLUETUN_LOG_LINES=${GLUETUN_LOG_LINES:-200}
-      - WEB_NODES_LIMIT=${WEB_NODES_LIMIT:-500}
     ports:
       - "8080:8080"
-    volumes:
-      - vpn-data:/config
-      - /var/run/docker.sock:/var/run/docker.sock
     restart: unless-stopped
 
 volumes:

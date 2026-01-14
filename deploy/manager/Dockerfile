@@ -8,7 +8,9 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY app/Router/requirements.txt /app/Router/requirements.txt
-RUN pip install --no-cache-dir -r /app/Router/requirements.txt
+COPY app/Router/requirements.web.txt /app/Router/requirements.web.txt
+RUN pip install --no-cache-dir -r /app/Router/requirements.txt \
+    && pip install --no-cache-dir -r /app/Router/requirements.web.txt
 
 COPY app/Router/ /app/Router/
 RUN mkdir -p /app/Router/logs

@@ -42,12 +42,6 @@ x-manager-env: &manager-env
   CHECK_TIMEOUT: ${CHECK_TIMEOUT}
   FAIL_THRESHOLD: ${FAIL_THRESHOLD}
   COOL_DOWN: ${COOL_DOWN}
-
-x-dashboard-env: &dashboard-env
-  PYTHONUNBUFFERED: "1"
-  DB_PATH: /config/proxies.db
-  OVPN_PATH: /config/client.ovpn
-  GLUETUN_CONTAINER_NAME: gluetun
   WEB_HOST: 0.0.0.0
   WEB_PORT: 8080
   WEB_PASSWORD: ${WEB_PASSWORD}
@@ -78,19 +72,8 @@ services:
     volumes:
       - *vpn-volume
       - /var/run/docker.sock:/var/run/docker.sock
-
-  dashboard:
-    <<: *service-defaults
-    image: vpngate-dashboard:local
-    container_name: vpngate-web
-    depends_on:
-      - manager
-    environment: *dashboard-env
     ports:
       - "${WEB_PORT}:8080"
-    volumes:
-      - *vpn-volume
-      - /var/run/docker.sock:/var/run/docker.sock
 
 volumes:
   vpn-data:
