@@ -4,10 +4,11 @@ import os
 from flask import Blueprint, jsonify, request
 
 from ..Db.manager import WebDB
+from ..Gluetun.status import GluetunStatus
 from ..Ovpn.patch import ensure_data_ciphers
 from ..Util.validate import parse_int, parse_ip, parse_port, require_fields
 from ..Vpgate.cache import VpngateCache
-from ..Vpgate.probe import probe_nodes
+from ..Vpgate.probe import probe_node
 from .docker_ops import DockerOps
 
 
@@ -27,6 +28,11 @@ def _write_ovpn(path: str, config: str) -> None:
 def register_routes(app, settings):
     db = WebDB(settings.db_path)
     docker_ops = DockerOps()
+    gluetun_status = GluetunStatus(
+        settings.gluetun_container,
+        settings.ovpn_path,
+        settings.gluetun_log_lines,
+    )
 
     @api.get("/nodes")
     def list_nodes():
@@ -38,18 +44,64 @@ def register_routes(app, settings):
 
     @api.get("/vpngate-nodes")
     def list_vpngate_nodes():
-        limit = parse_int(request.args.get("limit"), settings.vpngate_limit)
-        if limit <= 0:
+        try:
+            limit = parse_int(request.args.get("limit"), settings.vpngate_limit)
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        if limit is None:
+            limit = settings.vpngate_limit
+        if limit < 0:
             return jsonify({"error": "invalid limit"}), 400
+        limit = None if limit == 0 else limit
+        if request.args.get("refresh") == "1":
+            vpngate_cache.refresh(settings.vpngate_url)
 
-        nodes = vpngate_cache.get_nodes(settings.vpngate_url, settings.vpngate_cache_ttl)
-        nodes.sort(key=lambda n: (n["sessions"], -n["score"]))
-        total = len(nodes)
-        nodes = nodes[:limit]
-        nodes = probe_nodes(nodes, settings.probe_timeout, settings.probe_workers)
+        nodes, total = vpngate_cache.get_nodes(
+            settings.vpngate_url,
+            settings.vpngate_cache_ttl,
+            limit,
+        )
+        nodes.sort(key=lambda n: (n.get("sessions", 0), -n.get("score", 0)))
         for node in nodes:
             node["source"] = "vpngate"
         return jsonify({"total": total, "items": nodes})
+
+    @api.get("/vpngate-probe")
+    def probe_vpngate_next():
+        try:
+            limit = parse_int(request.args.get("limit"), settings.vpngate_limit)
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        if limit is None:
+            limit = settings.vpngate_limit
+        if limit < 0:
+            return jsonify({"error": "invalid limit"}), 400
+        limit = None if limit == 0 else limit
+
+        node, key, total = vpngate_cache.next_probe_candidate(
+            settings.vpngate_url,
+            settings.vpngate_cache_ttl,
+            limit,
+        )
+        if not node:
+            remaining = vpngate_cache.remaining_unprobed(limit)
+            return jsonify({"done": True, "total": total, "remaining": remaining})
+
+        try:
+            ok = probe_node(node, settings.probe_timeout)
+        except Exception:
+            ok = False
+        vpngate_cache.set_probe_result(key, ok)
+        remaining = vpngate_cache.remaining_unprobed(limit)
+        node.update({"probe_ok": ok})
+        return jsonify(
+            {
+                "done": False,
+                "node": node,
+                "total": total,
+                "remaining": remaining,
+            }
+        )
 
     @api.post("/manual-nodes")
     def add_manual_node():
@@ -98,6 +150,20 @@ def register_routes(app, settings):
         db.set_policy(strategy)
         return jsonify({"status": "ok"})
 
+    @api.get("/standby-policy")
+    def get_standby_policy():
+        return jsonify(db.get_standby_policy())
+
+    @api.put("/standby-policy")
+    def set_standby_policy():
+        payload = request.get_json(silent=True) or {}
+        region = (payload.get("region") or "").strip()
+        session_order = (payload.get("session_order") or "asc").strip().lower()
+        if session_order not in {"asc", "desc"}:
+            return jsonify({"error": "invalid session order"}), 400
+        db.set_standby_policy(region, session_order)
+        return jsonify({"status": "ok"})
+
     @api.get("/shadowsocks")
     def get_shadowsocks():
         return jsonify(db.get_ss_settings())
@@ -137,6 +203,15 @@ def register_routes(app, settings):
             logging.exception("Shadowsocks update failed")
             return jsonify({"error": str(exc)}), 500
         return jsonify({"status": "ok"})
+
+    @api.get("/gluetun-status")
+    def get_gluetun_status():
+        try:
+            data = gluetun_status.snapshot()
+        except Exception as exc:
+            logging.exception("Gluetun status failed")
+            return jsonify({"error": str(exc)}), 500
+        return jsonify(data)
 
     @api.post("/connect")
     def connect_node():

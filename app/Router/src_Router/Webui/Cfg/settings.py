@@ -12,6 +12,7 @@ class Settings:
     port: int
     log_dir: str
     web_password: str
+    gluetun_log_lines: int
     vpngate_url: str
     vpngate_cache_ttl: int
     vpngate_limit: int
@@ -28,6 +29,7 @@ def load_settings() -> Settings:
         port=get_env_int("WEB_PORT", 8080),
         log_dir=get_env_str("LOG_DIR", "/app/Router/logs/web"),
         web_password=get_env_str("WEB_PASSWORD", "kindmita"),
+        gluetun_log_lines=get_env_int("GLUETUN_LOG_LINES", 200),
         vpngate_url=get_env_str("VPNGATE_URL", "https://www.vpngate.net/api/iphone/"),
         vpngate_cache_ttl=get_env_int("VPNGATE_CACHE_TTL", 300),
         vpngate_limit=get_env_int("VPNGATE_LIST_LIMIT", 200),

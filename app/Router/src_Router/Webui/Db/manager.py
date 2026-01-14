@@ -52,6 +52,21 @@ class WebDB:
             )
             cur.execute(
                 """
+                CREATE TABLE IF NOT EXISTS standby_policy (
+                    id INTEGER PRIMARY KEY,
+                    region TEXT,
+                    session_order TEXT NOT NULL
+                )
+                """
+            )
+            cur.execute(
+                """
+                INSERT OR IGNORE INTO standby_policy (id, region, session_order)
+                VALUES (1, '', 'asc')
+                """
+            )
+            cur.execute(
+                """
                 CREATE TABLE IF NOT EXISTS ss_settings (
                     id INTEGER PRIMARY KEY,
                     cipher TEXT NOT NULL,
@@ -165,6 +180,24 @@ class WebDB:
             cur.execute(
                 "UPDATE ha_policy SET strategy = ? WHERE id = 1",
                 (strategy,),
+            )
+            self.conn.commit()
+
+    def get_standby_policy(self) -> dict:
+        with self.lock:
+            cur = self.conn.cursor()
+            cur.execute("SELECT region, session_order FROM standby_policy WHERE id = 1")
+            row = cur.fetchone()
+            if not row:
+                return {"region": "", "session_order": "asc"}
+            return {"region": row[0] or "", "session_order": row[1] or "asc"}
+
+    def set_standby_policy(self, region: str, session_order: str) -> None:
+        with self.lock:
+            cur = self.conn.cursor()
+            cur.execute(
+                "UPDATE standby_policy SET region = ?, session_order = ? WHERE id = 1",
+                (region, session_order),
             )
             self.conn.commit()
 

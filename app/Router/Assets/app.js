@@ -5,18 +5,29 @@ const app = createApp({
     return {
       nodes: [],
       source: 'vpngate',
-      vpngateLimit: 200,
+      vpngateLimit: 0,
       vpngateTotal: 0,
-      policy: 'auto_first',
-      message: '',
-      form: {
-        ip: '',
-        port: 1194,
-        sessions: 0,
-        country: '',
-        score: 0,
-        ovpn_config: '',
+      probe: {
+        total: 0,
+        remaining: 0,
+        running: false,
       },
+      policy: 'auto_first',
+      standby: {
+        region: '',
+        session_order: 'asc',
+      },
+      sort: {
+        key: 'status',
+        dir: 'desc',
+      },
+      gluetun: {
+        current_remote: '',
+        rx_rate: 0,
+        tx_rate: 0,
+        logs: [],
+      },
+      message: '',
       ss: {
         cipher: '',
         password: '',
@@ -26,15 +37,55 @@ const app = createApp({
   },
   mounted() {
     this.loadPolicy();
+    this.loadStandbyPolicy();
     this.loadNodes();
     this.loadShadowsocks();
+    this.startGluetunPoll();
+  },
+  computed: {
+    sortedNodes() {
+      if (!this.sort.key) {
+        return this.nodes;
+      }
+      const items = [...this.nodes];
+      const dir = this.sort.dir === 'asc' ? 1 : -1;
+      const key = this.sort.key;
+      items.sort((a, b) => {
+        if (key === 'status') {
+          return dir * (this.statusScore(a) - this.statusScore(b));
+        }
+        if (key === 'score') {
+          const av = Number(a.score ?? 0);
+          const bv = Number(b.score ?? 0);
+          return dir * (av - bv);
+        }
+        if (key === 'country') {
+          const av = (a.country || '').toString();
+          const bv = (b.country || '').toString();
+          return dir * av.localeCompare(bv);
+        }
+        return 0;
+      });
+      return items;
+    },
+    regions() {
+      const set = new Set();
+      for (const node of this.nodes) {
+        if (node.country) {
+          set.add(node.country);
+        }
+      }
+      return Array.from(set).sort((a, b) => a.localeCompare(b));
+    },
   },
   methods: {
-    async loadNodes() {
+    async loadNodes(force = false) {
       this.message = '';
+      this.stopProbe();
       let res;
       if (this.source === 'vpngate') {
-        res = await fetch(`/api/vpngate-nodes?limit=${this.vpngateLimit}`);
+        const refresh = force ? '&refresh=1' : '';
+        res = await fetch(`/api/vpngate-nodes?limit=${this.vpngateLimit}${refresh}`);
       } else {
         res = await fetch(`/api/nodes?source=${this.source}`);
       }
@@ -46,10 +97,37 @@ const app = createApp({
       if (this.source === 'vpngate') {
         this.nodes = data.items || [];
         this.vpngateTotal = data.total || 0;
+        this.probe.total = data.total || 0;
+        this.probe.remaining = this.countRemaining();
+        this.startProbe();
       } else {
         this.nodes = data;
         this.vpngateTotal = 0;
+        this.probe.total = 0;
+        this.probe.remaining = 0;
       }
+    },
+    async loadStandbyPolicy() {
+      const res = await fetch('/api/standby-policy');
+      if (!res.ok) {
+        this.message = '加载备用节点策略失败';
+        return;
+      }
+      const data = await res.json();
+      this.standby.region = data.region || '';
+      this.standby.session_order = data.session_order || 'asc';
+    },
+    async updateStandbyPolicy() {
+      const res = await fetch('/api/standby-policy', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(this.standby),
+      });
+      if (!res.ok) {
+        this.message = '更新备用节点策略失败';
+        return;
+      }
+      this.message = '备用节点策略已更新';
     },
     async loadPolicy() {
       const res = await fetch('/api/ha-policy');
@@ -96,22 +174,6 @@ const app = createApp({
       }
       this.message = 'Shadowsocks 配置已更新并重启容器';
     },
-    async addManual() {
-      this.message = '';
-      const res = await fetch('/api/manual-nodes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(this.form),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        this.message = data.error || '添加失败';
-        return;
-      }
-      this.message = '已添加手动节点';
-      this.form.ovpn_config = '';
-      await this.loadNodes();
-    },
     async removeManual(ip) {
       const res = await fetch(`/api/manual-nodes/${ip}`, { method: 'DELETE' });
       if (!res.ok) {
@@ -137,10 +199,113 @@ const app = createApp({
       this.message = `已切换到 ${ip}`;
     },
     statusText(node) {
+      if (node.probe_ok === null) {
+        return '检测中';
+      }
+      if (node.probe_ok === undefined) {
+        return '待检测';
+      }
       if (typeof node.probe_ok === 'boolean') {
         return node.probe_ok ? '可用' : '不可用';
       }
       return node.status === 1 ? '可用' : '可疑';
+    },
+    statusScore(node) {
+      if (node.probe_ok === true) {
+        return 2;
+      }
+      if (node.probe_ok === null) {
+        return 1;
+      }
+      if (node.probe_ok === false) {
+        return 0;
+      }
+      if (node.status !== undefined) {
+        return node.status === 1 ? 2 : 0;
+      }
+      return 1;
+    },
+    toggleSort(key) {
+      if (this.sort.key === key) {
+        this.sort.dir = this.sort.dir === 'asc' ? 'desc' : 'asc';
+      } else {
+        this.sort.key = key;
+        const defaults = { status: 'desc', score: 'desc', country: 'asc' };
+        this.sort.dir = defaults[key] || 'asc';
+      }
+    },
+    sortArrow(key) {
+      if (this.sort.key !== key) {
+        return '';
+      }
+      return this.sort.dir === 'asc' ? '▲' : '▼';
+    },
+    countRemaining() {
+      return this.nodes.filter(
+        (node) => node.probe_ok === undefined || node.probe_ok === null,
+      ).length;
+    },
+    async probeNext() {
+      if (!this.probe.running || this.source !== 'vpngate') {
+        return;
+      }
+      const res = await fetch(`/api/vpngate-probe?limit=${this.vpngateLimit}`);
+      if (!res.ok) {
+        this.probe.running = false;
+        return;
+      }
+      const data = await res.json();
+      this.probe.total = data.total || this.probe.total;
+      this.probe.remaining = data.remaining ?? this.probe.remaining;
+      if (data.node) {
+        const key = `${data.node.ip}:${data.node.port}`;
+        const idx = this.nodes.findIndex(
+          (node) => `${node.ip}:${node.port}` === key,
+        );
+        if (idx >= 0) {
+          this.nodes[idx].probe_ok = data.node.probe_ok;
+        }
+      }
+      if (data.done) {
+        this.probe.running = false;
+        return;
+      }
+      setTimeout(() => this.probeNext(), 800);
+    },
+    startProbe() {
+      if (this.source !== 'vpngate') {
+        return;
+      }
+      this.probe.running = true;
+      this.probeNext();
+    },
+    stopProbe() {
+      this.probe.running = false;
+    },
+    async loadGluetunStatus() {
+      const res = await fetch('/api/gluetun-status');
+      if (!res.ok) {
+        return;
+      }
+      const data = await res.json();
+      this.gluetun.current_remote = data.current_remote || '';
+      this.gluetun.rx_rate = data.rx_rate || 0;
+      this.gluetun.tx_rate = data.tx_rate || 0;
+      this.gluetun.logs = data.logs || [];
+    },
+    startGluetunPoll() {
+      this.loadGluetunStatus();
+      setInterval(() => this.loadGluetunStatus(), 5000);
+    },
+    formatRate(value) {
+      const units = ['B/s', 'KB/s', 'MB/s', 'GB/s'];
+      let rate = Number(value || 0);
+      let idx = 0;
+      while (rate >= 1024 && idx < units.length - 1) {
+        rate /= 1024;
+        idx += 1;
+      }
+      return `${rate.toFixed(1)} ${units[idx]}`;
     },
   },
 });

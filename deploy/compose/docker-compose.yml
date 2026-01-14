@@ -71,6 +71,7 @@ services:
       - WEB_HOST=0.0.0.0
       - WEB_PORT=8080
       - WEB_PASSWORD=${WEB_PASSWORD:-kindmita}
+      - GLUETUN_LOG_LINES=${GLUETUN_LOG_LINES:-200}
       - VPNGATE_URL=${VPNGATE_URL:-https://www.vpngate.net/api/iphone/}
       - VPNGATE_CACHE_TTL=${VPNGATE_CACHE_TTL:-300}
       - VPNGATE_LIST_LIMIT=${VPNGATE_LIST_LIMIT:-200}

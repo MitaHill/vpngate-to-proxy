@@ -62,6 +62,9 @@ h1 {
 
 .table-wrap {
   overflow-x: auto;
+  max-height: 420px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
 }
 
 table {
@@ -75,11 +78,27 @@ thead th {
   padding: 10px 8px;
   border-bottom: 1px solid var(--border);
   color: var(--muted);
+  user-select: none;
 }
 
 tbody td {
   padding: 10px 8px;
   border-bottom: 1px solid var(--border);
+}
+
+tbody td.country {
+  white-space: normal;
+  word-break: break-word;
+}
+
+.sortable {
+  cursor: pointer;
+}
+
+.sort-arrow {
+  font-size: 12px;
+  margin-left: 4px;
+  color: var(--accent);
 }
 
 .actions button {
@@ -129,6 +148,30 @@ input, select, textarea {
 .status {
   color: var(--muted);
   font-size: 13px;
+}
+
+.log-box {
+  border: 1px solid var(--border);
+  background: #fff;
+  padding: 10px;
+  max-height: 240px;
+  overflow-y: auto;
+  font-family: "IBM Plex Mono", "Courier New", monospace;
+  font-size: 12px;
+  color: #2a2a2a;
+}
+
+.status-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.metric {
+  border: 1px dashed var(--border);
+  padding: 10px;
+  background: #fafafa;
 }
 
 @media (max-width: 700px) {

@@ -13,7 +13,7 @@
       <div class="controls">
         <label>
           来源
-          <select v-model="source" @change="loadNodes">
+          <select v-model="source" @change="loadNodes()">
             <option value="vpngate">VPNGate 实时</option>
             <option value="all">全部</option>
             <option value="auto">自动采集</option>
@@ -22,10 +22,11 @@
         </label>
         <label v-if="source === 'vpngate'">
           显示数量
-          <input v-model.number="vpngateLimit" type="number" min="1" max="2000" @change="loadNodes" />
+          <input v-model.number="vpngateLimit" type="number" min="0" max="5000" @change="loadNodes()" />
         </label>
-        <span v-if="source === 'vpngate'" class="hint">显示 [[ vpngateLimit ]] / [[ vpngateTotal ]]</span>
-        <button type="button" @click="loadNodes">刷新</button>
+        <span v-if="source === 'vpngate'" class="hint">显示 [[ vpngateLimit === 0 ? '全部' : vpngateLimit ]] / [[ vpngateTotal ]]</span>
+        <span v-if="source === 'vpngate'" class="hint">检测剩余 [[ probe.remaining ]]</span>
+        <button type="button" @click="loadNodes(true)">刷新</button>
       </div>
     </header>
 
@@ -67,18 +68,18 @@
             <tr>
               <th>服务器IP</th>
               <th>会话数</th>
-              <th>国家/地区</th>
-              <th>总分</th>
+              <th class="sortable" @click="toggleSort('country')">国家/地区 <span class="sort-arrow">[[ sortArrow('country') ]]</span></th>
+              <th class="sortable" @click="toggleSort('score')">总分 <span class="sort-arrow">[[ sortArrow('score') ]]</span></th>
               <th>来源</th>
-              <th>可用状态</th>
+              <th class="sortable" @click="toggleSort('status')">可用状态 <span class="sort-arrow">[[ sortArrow('status') ]]</span></th>
               <th>操作</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="node in nodes" :key="node.ip">
+            <tr v-for="node in sortedNodes" :key="`${node.ip}:${node.port}`">
               <td>[[ node.ip ]]:[[ node.port ]]</td>
               <td>[[ node.sessions ?? '-' ]]</td>
-              <td>[[ node.country || '-' ]]</td>
+              <td class="country" :title="node.country || '-'">[[ node.country || '-' ]]</td>
               <td>[[ node.score ?? '-' ]]</td>
               <td>[[ node.source ]]</td>
               <td>
@@ -95,30 +96,46 @@
     </section>
 
     <section class="panel">
-      <h2>添加备用节点</h2>
-      <form class="form" @submit.prevent="addManual">
+      <h2>选定备用节点</h2>
+      <div class="form">
         <div class="row">
-          <label>IP 地址
-            <input v-model="form.ip" placeholder="例如 1.2.3.4" required />
+          <label>默认备用节点地区
+            <select v-model="standby.region" @change="updateStandbyPolicy">
+              <option value="">不限</option>
+              <option v-for="region in regions" :key="region" :value="region">[[ region ]]</option>
+            </select>
           </label>
-          <label>端口
-            <input v-model.number="form.port" type="number" min="1" max="65535" placeholder="1194" required />
-          </label>
-          <label>会话数
-            <input v-model.number="form.sessions" type="number" min="0" placeholder="0" />
-          </label>
-          <label>国家/地区
-            <input v-model="form.country" placeholder="Japan" />
-          </label>
-          <label>质量分
-            <input v-model.number="form.score" type="number" min="0" placeholder="0" />
+          <label>会话数排序
+            <select v-model="standby.session_order" @change="updateStandbyPolicy">
+              <option value="asc">从低到高</option>
+              <option value="desc">从高到低</option>
+            </select>
           </label>
         </div>
-        <label>OpenVPN 配置
-          <textarea v-model="form.ovpn_config" rows="6" placeholder="粘贴 .ovpn 配置内容" required></textarea>
-        </label>
-        <button type="submit">保存节点</button>
-      </form>
+        <span class="hint">备用节点筛选规则将应用于故障转移策略</span>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Gluetun 状态</h2>
+      <div class="status-grid">
+        <div class="metric">
+          <div class="hint">当前节点</div>
+          <strong>[[ gluetun.current_remote || '-' ]]</strong>
+        </div>
+        <div class="metric">
+          <div class="hint">下载速率</div>
+          <strong>[[ formatRate(gluetun.rx_rate) ]]</strong>
+        </div>
+        <div class="metric">
+          <div class="hint">上传速率</div>
+          <strong>[[ formatRate(gluetun.tx_rate) ]]</strong>
+        </div>
+      </div>
+      <div class="log-box">
+        <div v-if="!gluetun.logs.length" class="hint">暂无代理日志</div>
+        <div v-for="line in gluetun.logs" :key="line">[[ line ]]</div>
+      </div>
     </section>
 
     <p class="status" v-if="message">[[ message ]]</p>

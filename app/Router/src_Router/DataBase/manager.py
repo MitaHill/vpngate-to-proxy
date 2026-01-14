@@ -67,6 +67,21 @@ class DBManager:
             cur.execute(
                 "INSERT OR IGNORE INTO ha_policy (id, strategy) VALUES (1, 'auto_first');"
             )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS standby_policy (
+                    id INTEGER PRIMARY KEY,
+                    region TEXT,
+                    session_order TEXT NOT NULL
+                )
+                """
+            )
+            cur.execute(
+                """
+                INSERT OR IGNORE INTO standby_policy (id, region, session_order)
+                VALUES (1, '', 'asc')
+                """
+            )
             cur.execute("CREATE INDEX IF NOT EXISTS idx_proxies_status ON proxies(status);")
             cur.execute(
                 "CREATE INDEX IF NOT EXISTS idx_proxies_created_at ON proxies(created_at);"
@@ -139,17 +154,26 @@ class DBManager:
         with self.lock:
             cur = self.conn.cursor()
             strategy = self._get_strategy(cur)
+            region, session_order = self._get_standby_policy(cur)
             candidate = None
             if strategy == "manual_first":
-                candidate = self._select_candidate(cur, "manual_nodes", exclude_ip)
+                candidate = self._select_candidate(
+                    cur, "manual_nodes", exclude_ip, region, session_order
+                )
                 if not candidate:
-                    candidate = self._select_candidate(cur, "proxies", exclude_ip)
+                    candidate = self._select_candidate(
+                        cur, "proxies", exclude_ip, region, session_order
+                    )
             elif strategy == "mixed":
-                candidate = self._select_mixed(cur, exclude_ip)
+                candidate = self._select_mixed(cur, exclude_ip, region, session_order)
             else:
-                candidate = self._select_candidate(cur, "proxies", exclude_ip)
+                candidate = self._select_candidate(
+                    cur, "proxies", exclude_ip, region, session_order
+                )
                 if not candidate:
-                    candidate = self._select_candidate(cur, "manual_nodes", exclude_ip)
+                    candidate = self._select_candidate(
+                        cur, "manual_nodes", exclude_ip, region, session_order
+                    )
             return candidate
 
     def _get_strategy(self, cur) -> str:
@@ -159,37 +183,59 @@ class DBManager:
             return "auto_first"
         return row[0] or "auto_first"
 
-    def _select_candidate(self, cur, table: str, exclude_ip):
-        if exclude_ip:
-            cur.execute(
-                f"""
-                SELECT ip, port, score, country, sessions, operator, ovpn_config, fail_count, last_fail_at, status
-                FROM {table}
-                WHERE fail_count < 5 AND status = 1 AND ip != ?
-                ORDER BY sessions ASC, score DESC
-                LIMIT 1
-                """,
-                (exclude_ip,),
-            )
-        else:
-            cur.execute(
-                f"""
-                SELECT ip, port, score, country, sessions, operator, ovpn_config, fail_count, last_fail_at, status
-                FROM {table}
-                WHERE fail_count < 5 AND status = 1
-                ORDER BY sessions ASC, score DESC
-                LIMIT 1
-                """
-            )
+    def _get_standby_policy(self, cur):
+        cur.execute("SELECT region, session_order FROM standby_policy WHERE id = 1;")
         row = cur.fetchone()
-        return dict(row) if row else None
+        if not row:
+            return "", "asc"
+        region = row[0] or ""
+        order = row[1] or "asc"
+        return region, order
 
-    def _select_mixed(self, cur, exclude_ip):
+    def _select_candidate(self, cur, table: str, exclude_ip, region: str, order: str):
+        direction = "DESC" if order == "desc" else "ASC"
+        session_expr = (
+            "COALESCE(sessions, -1)" if direction == "DESC" else "COALESCE(sessions, 999999)"
+        )
+        where = "fail_count < 5 AND status = 1"
+        params = []
+        if region:
+            where += " AND country = ?"
+            params.append(region)
+        if exclude_ip:
+            where += " AND ip != ?"
+            params.append(exclude_ip)
+        cur.execute(
+            f"""
+            SELECT ip, port, score, country, sessions, operator, ovpn_config, fail_count, last_fail_at, status
+            FROM {table}
+            WHERE {where}
+            ORDER BY {session_expr} {direction}, score DESC
+            LIMIT 1
+            """,
+            params,
+        )
+        row = cur.fetchone()
+        if row:
+            return dict(row)
+        if region:
+            return self._select_candidate(cur, table, exclude_ip, "", order)
+        return None
+
+    def _select_mixed(self, cur, exclude_ip, region: str, order: str):
+        direction = "DESC" if order == "desc" else "ASC"
+        session_expr = (
+            "COALESCE(sessions, -1)" if direction == "DESC" else "COALESCE(sessions, 999999)"
+        )
         params = ()
         extra = ""
+        region_filter = ""
         if exclude_ip:
             extra = "AND ip != ?"
             params = (exclude_ip,)
+        if region:
+            region_filter = "AND country = ?"
+            params = params + (region,)
         cur.execute(
             f"""
             SELECT ip, port, score, country, sessions, operator, ovpn_config, fail_count, last_fail_at, status
@@ -200,14 +246,18 @@ class DBManager:
                 SELECT ip, port, score, country, sessions, operator, ovpn_config, fail_count, last_fail_at, status, 1 AS source_rank
                 FROM proxies
             )
-            WHERE fail_count < 5 AND status = 1 {extra}
-            ORDER BY sessions ASC, score DESC, source_rank ASC
+            WHERE fail_count < 5 AND status = 1 {extra} {region_filter}
+            ORDER BY {session_expr} {direction}, score DESC, source_rank ASC
             LIMIT 1
             """,
             params,
         )
         row = cur.fetchone()
-        return dict(row) if row else None
+        if row:
+            return dict(row)
+        if region:
+            return self._select_mixed(cur, exclude_ip, "", order)
+        return None
 
     def mark_fail(self, ip: str):
         with self.lock:
