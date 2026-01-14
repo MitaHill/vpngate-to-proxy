@@ -9,6 +9,8 @@ from src_Router.Log.setup import setup_logging
 from src_Router.Monitor.monitor import Monitor
 from src_Router.Proxy.sslocal import start_ss_local
 from src_Router.Proxy.watch import watch_process
+from src_Router.Risk.client import ScamalyticsClient
+from src_Router.Risk.filter import RiskFilter
 from src_Router.Utils.threading import run_thread
 
 
@@ -29,7 +31,23 @@ def main() -> None:
 
     db = DBManager(settings.db_path)
     docker_handler = DockerHandler(settings.gluetun_container)
-    fetcher = Fetcher(db, settings.vpngate_url, settings.fetch_interval, settings.top_n)
+    risk_client = ScamalyticsClient(
+        settings.scamalytics_url,
+        settings.scamalytics_api_key,
+        settings.scamalytics_timeout,
+    )
+    risk_filter = RiskFilter(
+        risk_client,
+        settings.scamalytics_max_score,
+        settings.scamalytics_workers,
+    )
+    fetcher = Fetcher(
+        db,
+        settings.vpngate_url,
+        settings.fetch_interval,
+        settings.top_n,
+        risk_filter,
+    )
     monitor = Monitor(
         db,
         docker_handler,
