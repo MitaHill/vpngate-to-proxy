@@ -8,8 +8,8 @@ from .routes import register_routes
 def create_app(settings) -> Flask:
     app = Flask(
         __name__,
-        template_folder="/app/Web/templates",
-        static_folder="/app/Web/static",
+        template_folder="/app/Router/Web/templates",
+        static_folder="/app/Router/Web/static",
     )
 
     @app.before_request
