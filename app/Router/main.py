@@ -198,15 +198,15 @@ class Fetcher:
         return "\n".join(lines)
 
     def _row_to_proxy(self, row):
-        ip = str(row.get("IP", "")).strip()
+        ip = normalize_text(row.get("IP", ""))
         if not ip:
             return None
 
-        operator = str(row.get("Operator", "")).strip()
+        operator = normalize_text(row.get("Operator", ""))
         if self._is_blacklisted(operator):
             return None
 
-        b64 = str(row.get("OpenVPN_ConfigData_Base64", "")).strip()
+        b64 = normalize_text(row.get("OpenVPN_ConfigData_Base64", ""))
         if not b64:
             return None
 
@@ -355,6 +355,14 @@ def safe_int(value, default=0):
         return int(value)
     except (TypeError, ValueError):
         return default
+
+
+def normalize_text(value) -> str:
+    if value is None:
+        return ""
+    if pd.isna(value):
+        return ""
+    return str(value).strip()
 
 
 def run_thread(name: str, target):
