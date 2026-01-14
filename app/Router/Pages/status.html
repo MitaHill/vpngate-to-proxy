@@ -1,0 +1,24 @@
+{% extends "_layout.html" %}
+{% block content %}
+  <section class="panel">
+    <h2>Gluetun 状态</h2>
+    <div class="status-grid">
+      <div class="metric">
+        <div class="hint">当前节点</div>
+        <strong>[[ gluetun.current_remote || '-' ]]</strong>
+      </div>
+      <div class="metric">
+        <div class="hint">下载速率</div>
+        <strong>[[ formatRate(gluetun.rx_rate) ]]</strong>
+      </div>
+      <div class="metric">
+        <div class="hint">上传速率</div>
+        <strong>[[ formatRate(gluetun.tx_rate) ]]</strong>
+      </div>
+    </div>
+    <div class="log-box">
+      <div v-if="!gluetun.logs.length" class="hint">暂无代理日志</div>
+      <div v-for="line in gluetun.logs" :key="line">[[ line ]]</div>
+    </div>
+  </section>
+{% endblock %}

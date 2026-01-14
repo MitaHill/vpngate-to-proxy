@@ -58,6 +58,12 @@ body {
   background: #f2f2ee;
 }
 
+.menu a.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: #eef4fb;
+}
+
 .page {
   flex: 1;
   max-width: 1200px;

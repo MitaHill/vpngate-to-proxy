@@ -42,6 +42,10 @@ def register_routes(app, settings):
         nodes = db.list_nodes(source)
         return jsonify(nodes)
 
+    @api.get("/regions")
+    def list_regions():
+        return jsonify({"regions": db.list_regions()})
+
     @api.get("/vpngate-nodes")
     def list_vpngate_nodes():
         try:

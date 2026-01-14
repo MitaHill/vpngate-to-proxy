@@ -138,6 +138,21 @@ class WebDB:
                 )
             return [dict(row) for row in cur.fetchall()]
 
+    def list_regions(self):
+        with self.lock:
+            cur = self.conn.cursor()
+            cur.execute(
+                """
+                SELECT DISTINCT country FROM (
+                    SELECT country FROM proxies WHERE country IS NOT NULL AND country != ''
+                    UNION ALL
+                    SELECT country FROM manual_nodes WHERE country IS NOT NULL AND country != ''
+                )
+                ORDER BY country ASC
+                """
+            )
+            return [row[0] for row in cur.fetchall()]
+
     def add_manual_node(self, node):
         with self.lock:
             cur = self.conn.cursor()

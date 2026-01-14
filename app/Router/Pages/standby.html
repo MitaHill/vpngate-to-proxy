@@ -1,0 +1,23 @@
+{% extends "_layout.html" %}
+{% block content %}
+  <section class="panel">
+    <h2>选定备用节点</h2>
+    <div class="form">
+      <div class="row">
+        <label>默认备用节点地区
+          <select v-model="standby.region" @change="updateStandbyPolicy">
+            <option value="">不限</option>
+            <option v-for="region in regions" :key="region" :value="region">[[ region ]]</option>
+          </select>
+        </label>
+        <label>会话数排序
+          <select v-model="standby.session_order" @change="updateStandbyPolicy">
+            <option value="asc">从低到高</option>
+            <option value="desc">从高到低</option>
+          </select>
+        </label>
+      </div>
+      <span class="hint">备用节点筛选规则将应用于故障转移策略</span>
+    </div>
+  </section>
+{% endblock %}

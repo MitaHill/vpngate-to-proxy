@@ -7,6 +7,7 @@ const app = createApp({
       source: 'vpngate',
       vpngateLimit: 0,
       vpngateTotal: 0,
+      page: '',
       probe: {
         total: 0,
         remaining: 0,
@@ -36,11 +37,23 @@ const app = createApp({
     };
   },
   mounted() {
-    this.loadPolicy();
-    this.loadStandbyPolicy();
-    this.loadNodes();
-    this.loadShadowsocks();
-    this.startGluetunPoll();
+    this.page = document.getElementById('app')?.dataset?.page || '';
+    if (this.page === 'nodes') {
+      this.loadNodes();
+    }
+    if (this.page === 'ha') {
+      this.loadPolicy();
+    }
+    if (this.page === 'standby') {
+      this.loadStandbyPolicy();
+      this.loadRegions();
+    }
+    if (this.page === 'ss') {
+      this.loadShadowsocks();
+    }
+    if (this.page === 'status') {
+      this.startGluetunPoll();
+    }
   },
   computed: {
     sortedNodes() {
@@ -69,6 +82,9 @@ const app = createApp({
       return items;
     },
     regions() {
+      if (this.page === 'standby' && this.nodes.length && !this.nodes[0].ip) {
+        return this.nodes.map((node) => node.country).filter(Boolean);
+      }
       const set = new Set();
       for (const node of this.nodes) {
         if (node.country) {
@@ -116,6 +132,15 @@ const app = createApp({
       const data = await res.json();
       this.standby.region = data.region || '';
       this.standby.session_order = data.session_order || 'asc';
+    },
+    async loadRegions() {
+      const res = await fetch('/api/regions');
+      if (!res.ok) {
+        this.message = '加载地区列表失败';
+        return;
+      }
+      const data = await res.json();
+      this.nodes = (data.regions || []).map((country) => ({ country }));
     },
     async updateStandbyPolicy() {
       const res = await fetch('/api/standby-policy', {

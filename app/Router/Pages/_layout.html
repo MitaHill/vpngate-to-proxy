@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{{ page_title }}</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div id="app" class="layout" data-page="{{ active }}">
+    <aside class="sidebar">
+      <div class="brand">
+        <h1>VPNGate</h1>
+        <p class="hint">节点管理控制台</p>
+      </div>
+      <nav class="menu">
+        <a href="/nodes" class="{% if active == 'nodes' %}active{% endif %}">节点列表</a>
+        <a href="/ha-policy" class="{% if active == 'ha' %}active{% endif %}">高可用策略</a>
+        <a href="/standby-policy" class="{% if active == 'standby' %}active{% endif %}">备用节点策略</a>
+        <a href="/shadowsocks" class="{% if active == 'ss' %}active{% endif %}">Shadowsocks</a>
+        <a href="/gluetun-status" class="{% if active == 'status' %}active{% endif %}">Gluetun 状态</a>
+      </nav>
+    </aside>
+
+    <main class="page">
+      <header class="header">
+        <h1>{{ page_title }}</h1>
+        <div class="controls">
+          {% block controls %}{% endblock %}
+        </div>
+      </header>
+
+      {% block content %}{% endblock %}
+
+      <p class="status" v-if="message">[[ message ]]</p>
+    </main>
+  </div>
+
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

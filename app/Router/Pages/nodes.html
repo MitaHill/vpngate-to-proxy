@@ -1,0 +1,55 @@
+{% extends "_layout.html" %}
+{% block controls %}
+  <label>
+    来源
+    <select v-model="source" @change="loadNodes()">
+      <option value="vpngate">VPNGate 实时</option>
+      <option value="all">全部</option>
+      <option value="auto">自动采集</option>
+      <option value="manual">手动添加</option>
+    </select>
+  </label>
+  <label v-if="source === 'vpngate'">
+    显示数量
+    <input v-model.number="vpngateLimit" type="number" min="0" max="5000" @change="loadNodes()" />
+  </label>
+  <span v-if="source === 'vpngate'" class="hint">显示 [[ vpngateLimit === 0 ? '全部' : vpngateLimit ]] / [[ vpngateTotal ]]</span>
+  <span v-if="source === 'vpngate'" class="hint">检测剩余 [[ probe.remaining ]]</span>
+  <button type="button" @click="loadNodes(true)">刷新</button>
+{% endblock %}
+{% block content %}
+  <section class="panel">
+    <h2>节点列表</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>服务器IP</th>
+            <th>会话数</th>
+            <th class="sortable" @click="toggleSort('country')">国家/地区 <span class="sort-arrow">[[ sortArrow('country') ]]</span></th>
+            <th class="sortable" @click="toggleSort('score')">总分 <span class="sort-arrow">[[ sortArrow('score') ]]</span></th>
+            <th>来源</th>
+            <th class="sortable" @click="toggleSort('status')">可用状态 <span class="sort-arrow">[[ sortArrow('status') ]]</span></th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="node in sortedNodes" :key="`${node.ip}:${node.port}`">
+            <td>[[ node.ip ]]:[[ node.port ]]</td>
+            <td>[[ node.sessions ?? '-' ]]</td>
+            <td class="country" :title="node.country || '-'">[[ node.country || '-' ]]</td>
+            <td>[[ node.score ?? '-' ]]</td>
+            <td>[[ node.source ]]</td>
+            <td>
+              <span>[[ statusText(node) ]]</span>
+            </td>
+            <td class="actions">
+              <button type="button" @click="connect(node.ip)">连接</button>
+              <button v-if="node.source === 'manual'" type="button" class="ghost" @click="removeManual(node.ip)">删除</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endblock %}
