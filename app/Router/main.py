@@ -29,7 +29,13 @@ def main() -> None:
 
     db = DBManager(settings.db_path)
     docker_handler = DockerHandler(settings.gluetun_container)
-    fetcher = Fetcher(db, settings.vpngate_url, settings.fetch_interval, settings.top_n)
+    fetcher = Fetcher(
+        db,
+        settings.vpngate_url,
+        settings.fetch_interval,
+        settings.top_n,
+        settings.probe_timeout,
+    )
     monitor = Monitor(
         db,
         docker_handler,

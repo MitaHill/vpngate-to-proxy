@@ -2,6 +2,7 @@ from dataclasses import dataclass
 
 from .constants import (
     DEFAULT_SOCKS_HOST,
+    DEFAULT_PROBE_TIMEOUT,
     DEFAULT_SS_CIPHER,
     DEFAULT_SS_LOCAL_HOST,
     DEFAULT_SS_LOCAL_PORT,
@@ -27,6 +28,7 @@ class Settings:
     ss_local_port: int
     ss_password: str
     ss_cipher: str
+    probe_timeout: int
     fetch_interval: int
     check_interval: int
     check_timeout: int
@@ -50,6 +52,7 @@ def load_settings() -> Settings:
         ss_local_port=get_env_int("SS_LOCAL_PORT", DEFAULT_SS_LOCAL_PORT),
         ss_password=get_env_str("SHADOWSOCKS_PASSWORD", DEFAULT_SS_PASSWORD),
         ss_cipher=get_env_str("SHADOWSOCKS_CIPHER", DEFAULT_SS_CIPHER),
+        probe_timeout=get_env_int("PROBE_TIMEOUT", DEFAULT_PROBE_TIMEOUT),
         fetch_interval=get_env_int("FETCH_INTERVAL", 3600),
         check_interval=get_env_int("CHECK_INTERVAL", 10),
         check_timeout=get_env_int("CHECK_TIMEOUT", 5),
