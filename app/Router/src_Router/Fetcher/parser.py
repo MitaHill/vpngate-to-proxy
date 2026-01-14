@@ -8,7 +8,11 @@ def filter_csv_text(text: str) -> str:
     for line in text.splitlines():
         if not line.strip():
             continue
-        if line.startswith("#") or line.startswith("*"):
+        if line.startswith("*"):
+            continue
+        if line.startswith("#"):
+            if "OpenVPN_ConfigData_Base64" in line or line.startswith("#HostName"):
+                lines.append(line.lstrip("#"))
             continue
         lines.append(line)
     if not lines:
