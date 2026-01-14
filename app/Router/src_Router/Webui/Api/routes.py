@@ -188,8 +188,12 @@ def register_routes(app, settings):
         if not ip:
             return False
         try:
-            network = ipaddress.ip_network("217.100.37.0/24")
-            return ipaddress.ip_address(ip) in network
+            networks = [
+                ipaddress.ip_network("217.100.37.0/24"),
+                ipaddress.ip_network("219.100.37.0/24"),
+            ]
+            addr = ipaddress.ip_address(ip)
+            return any(addr in net for net in networks)
         except ValueError:
             return False
 
@@ -242,20 +246,21 @@ def register_routes(app, settings):
 
         current = db.get_current_node()
         if current and current.get("node_key"):
-            backup_rows.insert(
-                0,
-                {
-                    "slot": 0,
-                    "node_key": current.get("node_key"),
-                    "ip": current.get("ip"),
-                    "port": current.get("port"),
-                    "score": current.get("score"),
-                    "country": current.get("country"),
-                    "sessions": current.get("sessions"),
-                    "operator": current.get("operator"),
-                    "ovpn_config": current.get("ovpn_config"),
-                },
-            )
+            if not (exclude_official and _is_official(current.get("ip"))):
+                backup_rows.insert(
+                    0,
+                    {
+                        "slot": 0,
+                        "node_key": current.get("node_key"),
+                        "ip": current.get("ip"),
+                        "port": current.get("port"),
+                        "score": current.get("score"),
+                        "country": current.get("country"),
+                        "sessions": current.get("sessions"),
+                        "operator": current.get("operator"),
+                        "ovpn_config": current.get("ovpn_config"),
+                    },
+                )
 
         db.replace_backup_nodes(backup_rows)
         return len(backup_rows)

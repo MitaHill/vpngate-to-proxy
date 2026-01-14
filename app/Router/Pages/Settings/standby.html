@@ -18,7 +18,7 @@
         </label>
         <label class="checkbox">
           <input type="checkbox" v-model="standby.exclude_official" @change="updateStandbyPolicy" />
-          排除 VPNGate 官方节点（217.100.37.0/24）
+          排除 VPNGate 官方节点（217.100.37.0/24、219.100.37.0/24）
         </label>
       </div>
       <button type="button" @click="applyStandbyPolicy">应用更改并刷新备用节点</button>

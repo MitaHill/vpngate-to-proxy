@@ -49,7 +49,11 @@ class BackupSyncer:
 
         current = self.db.get_current_node()
         if current and current.get("node_key") in enabled_map:
-            backup_rows.insert(0, self._as_row(0, enabled_map[current["node_key"]]))
+            current_node = enabled_map[current["node_key"]]
+            if exclude_official and self._is_official(current_node.get("ip")):
+                logging.info("Current node excluded by policy, clearing slot 0")
+            else:
+                backup_rows.insert(0, self._as_row(0, current_node))
         elif current:
             logging.info("Current node offline, clearing slot 0")
 
@@ -106,7 +110,11 @@ class BackupSyncer:
         if not ip:
             return False
         try:
-            network = ipaddress.ip_network("217.100.37.0/24")
-            return ipaddress.ip_address(ip) in network
+            networks = [
+                ipaddress.ip_network("217.100.37.0/24"),
+                ipaddress.ip_network("219.100.37.0/24"),
+            ]
+            addr = ipaddress.ip_address(ip)
+            return any(addr in net for net in networks)
         except ValueError:
             return False
