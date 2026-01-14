@@ -4,7 +4,7 @@ const app = createApp({
   data() {
     return {
       nodes: [],
-      source: 'all',
+      source: 'vpngate',
       vpngateLimit: 200,
       vpngateTotal: 0,
       policy: 'auto_first',
