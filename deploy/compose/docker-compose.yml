@@ -70,6 +70,7 @@ services:
       - GLUETUN_CONTAINER_NAME=gluetun
       - WEB_HOST=0.0.0.0
       - WEB_PORT=8080
+      - WEB_PASSWORD=${WEB_PASSWORD:-kindmita}
     ports:
       - "8080:8080"
     volumes:

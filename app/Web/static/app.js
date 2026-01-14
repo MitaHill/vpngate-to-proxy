@@ -15,11 +15,17 @@ createApp({
         score: 0,
         ovpn_config: '',
       },
+      ss: {
+        cipher: '',
+        password: '',
+        port: 8388,
+      },
     };
   },
   mounted() {
     this.loadPolicy();
     this.loadNodes();
+    this.loadShadowsocks();
   },
   methods: {
     async loadNodes() {
@@ -51,6 +57,30 @@ createApp({
         return;
       }
       this.message = '策略已更新';
+    },
+    async loadShadowsocks() {
+      const res = await fetch('/api/shadowsocks');
+      if (!res.ok) {
+        this.message = '加载 Shadowsocks 配置失败';
+        return;
+      }
+      const data = await res.json();
+      this.ss.cipher = data.cipher || '';
+      this.ss.password = data.password || '';
+      this.ss.port = data.port || 8388;
+    },
+    async updateShadowsocks() {
+      const res = await fetch('/api/shadowsocks', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(this.ss),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        this.message = data.error || '更新 Shadowsocks 失败';
+        return;
+      }
+      this.message = 'Shadowsocks 配置已更新并重启容器';
     },
     async addManual() {
       this.message = '';

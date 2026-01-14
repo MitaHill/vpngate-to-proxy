@@ -11,6 +11,7 @@ class Settings:
     host: str
     port: int
     log_dir: str
+    web_password: str
 
 
 def load_settings() -> Settings:
@@ -21,4 +22,5 @@ def load_settings() -> Settings:
         host=get_env_str("WEB_HOST", "0.0.0.0"),
         port=get_env_int("WEB_PORT", 8080),
         log_dir=get_env_str("LOG_DIR", "/app/Web/logs"),
+        web_password=get_env_str("WEB_PASSWORD", "kindmita"),
     )

@@ -50,6 +50,22 @@ class WebDB:
             cur.execute(
                 "INSERT OR IGNORE INTO ha_policy (id, strategy) VALUES (1, 'auto_first');"
             )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS ss_settings (
+                    id INTEGER PRIMARY KEY,
+                    cipher TEXT NOT NULL,
+                    password TEXT NOT NULL,
+                    port INTEGER NOT NULL
+                )
+                """
+            )
+            cur.execute(
+                """
+                INSERT OR IGNORE INTO ss_settings (id, cipher, password, port)
+                VALUES (1, 'chacha20-ietf-poly1305', 'vpngate', 8388)
+                """
+            )
             self._ensure_columns(
                 cur,
                 "proxies",
@@ -149,6 +165,24 @@ class WebDB:
             cur.execute(
                 "UPDATE ha_policy SET strategy = ? WHERE id = 1",
                 (strategy,),
+            )
+            self.conn.commit()
+
+    def get_ss_settings(self):
+        with self.lock:
+            cur = self.conn.cursor()
+            cur.execute("SELECT cipher, password, port FROM ss_settings WHERE id = 1")
+            row = cur.fetchone()
+            if not row:
+                return {"cipher": "", "password": "", "port": 0}
+            return {"cipher": row[0], "password": row[1], "port": row[2]}
+
+    def set_ss_settings(self, cipher: str, password: str, port: int):
+        with self.lock:
+            cur = self.conn.cursor()
+            cur.execute(
+                "UPDATE ss_settings SET cipher = ?, password = ?, port = ? WHERE id = 1",
+                (cipher, password, port),
             )
             self.conn.commit()
 

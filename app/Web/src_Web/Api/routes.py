@@ -6,7 +6,7 @@ from flask import Blueprint, jsonify, request
 from ..Db.manager import WebDB
 from ..Ovpn.patch import ensure_data_ciphers
 from ..Util.validate import parse_int, parse_ip, parse_port, require_fields
-from .dock import DockerHandler
+from .docker_ops import DockerOps
 
 
 api = Blueprint("api", __name__)
@@ -23,7 +23,7 @@ def _write_ovpn(path: str, config: str) -> None:
 
 def register_routes(app, settings):
     db = WebDB(settings.db_path)
-    docker_handler = DockerHandler(settings.gluetun_container)
+    docker_ops = DockerOps()
 
     @api.get("/nodes")
     def list_nodes():
@@ -80,6 +80,46 @@ def register_routes(app, settings):
         db.set_policy(strategy)
         return jsonify({"status": "ok"})
 
+    @api.get("/shadowsocks")
+    def get_shadowsocks():
+        return jsonify(db.get_ss_settings())
+
+    @api.put("/shadowsocks")
+    def set_shadowsocks():
+        payload = request.get_json(silent=True) or {}
+        try:
+            require_fields(payload, ["cipher", "password", "port"])
+            cipher = (payload.get("cipher") or "").strip()
+            password = (payload.get("password") or "").strip()
+            port = parse_port(payload.get("port"))
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+
+        db.set_ss_settings(cipher, password, port)
+        try:
+            docker_ops.recreate_container(
+                settings.gluetun_container,
+                {
+                    "SHADOWSOCKS": "on",
+                    "SHADOWSOCKS_PASSWORD": password,
+                    "SHADOWSOCKS_CIPHER": cipher,
+                    "SHADOWSOCKS_LISTENING_ADDRESS": f":{port}",
+                },
+                port=port,
+            )
+            docker_ops.recreate_container(
+                "vpngate-manager",
+                {
+                    "SHADOWSOCKS_PASSWORD": password,
+                    "SHADOWSOCKS_CIPHER": cipher,
+                    "SHADOWSOCKS_PORT": str(port),
+                },
+            )
+        except Exception as exc:
+            logging.exception("Shadowsocks update failed")
+            return jsonify({"error": str(exc)}), 500
+        return jsonify({"status": "ok"})
+
     @api.post("/connect")
     def connect_node():
         payload = request.get_json(silent=True) or {}
@@ -93,7 +133,7 @@ def register_routes(app, settings):
             return jsonify({"error": "ovpn_config missing"}), 400
         try:
             _write_ovpn(settings.ovpn_path, node["ovpn_config"])
-            docker_handler.restart()
+            docker_ops.restart(settings.gluetun_container)
         except Exception as exc:
             logging.exception("Connect failed")
             return jsonify({"error": str(exc)}), 500

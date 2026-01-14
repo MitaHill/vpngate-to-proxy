@@ -36,6 +36,24 @@
     </section>
 
     <section class="panel">
+      <h2>Shadowsocks 配置</h2>
+      <form class="form" @submit.prevent="updateShadowsocks">
+        <div class="row">
+          <label>加密方式
+            <input v-model="ss.cipher" placeholder="chacha20-ietf-poly1305" required />
+          </label>
+          <label>连接密码
+            <input v-model="ss.password" placeholder="password" required />
+          </label>
+          <label>端口
+            <input v-model.number="ss.port" type="number" min="1" max="65535" required />
+          </label>
+        </div>
+        <button type="submit">保存并应用</button>
+      </form>
+    </section>
+
+    <section class="panel">
       <h2>节点列表</h2>
       <div class="table-wrap">
         <table>
