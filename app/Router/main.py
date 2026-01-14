@@ -14,6 +14,7 @@ from src_Router.Probe.runner import ProbeRunner
 from src_Router.Proxy.sslocal import start_ss_local
 from src_Router.Proxy.watch import watch_process
 from src_Router.Utils.threading import run_thread
+from src_Router.WebServer.launcher import start_web
 
 
 def main() -> None:
@@ -30,6 +31,7 @@ def main() -> None:
         settings.ss_cipher,
     )
     run_thread("SSLocalWatch", lambda: watch_process("ss-local", ss_process))
+    run_thread("WebServer", start_web)
 
     db = DBManager(settings.db_path)
     docker_handler = DockerHandler(settings.gluetun_container)
