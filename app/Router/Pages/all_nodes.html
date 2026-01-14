@@ -1,0 +1,42 @@
+{% extends "_layout.html" %}
+{% block controls %}
+  <label>
+    显示数量
+    <input v-model.number="nodesLimit" type="number" min="0" max="5000" @change="loadAllNodes()" />
+  </label>
+  <span class="hint">显示 [[ nodesLimit === 0 ? '全部' : nodesLimit ]] / [[ nodesTotal ]]</span>
+  <button type="button" @click="loadAllNodes()">刷新</button>
+{% endblock %}
+{% block content %}
+  <section class="panel">
+    <h2>全部节点</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>服务器IP</th>
+            <th>会话数</th>
+            <th class="sortable" @click="toggleSort('country')">国家/地区 <span class="sort-arrow">[[ sortArrow('country') ]]</span></th>
+            <th class="sortable" @click="toggleSort('score')">总分 <span class="sort-arrow">[[ sortArrow('score') ]]</span></th>
+            <th>来源</th>
+            <th class="sortable" @click="toggleSort('status')">可用状态 <span class="sort-arrow">[[ sortArrow('status') ]]</span></th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="node in sortedNodes" :key="node.node_key">
+            <td>[[ node.ip || '-' ]]:[[ node.port || '-' ]]</td>
+            <td>[[ node.sessions ?? '-' ]]</td>
+            <td class="country" :title="node.country || '-'">[[ node.country || '-' ]]</td>
+            <td>[[ node.score ?? '-' ]]</td>
+            <td>VPNGate</td>
+            <td><span>[[ statusText(node) ]]</span></td>
+            <td class="actions">
+              <button type="button" @click="connect(node.node_key)">连接</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endblock %}

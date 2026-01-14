@@ -33,15 +33,31 @@ def create_app(settings) -> Flask:
 
     @app.get("/")
     def index():
-        return redirect("/nodes")
+        return redirect("/nodes/enabled")
 
     @app.get("/nodes")
-    def nodes_page():
-        return render_template("nodes.html", active="nodes", page_title="节点列表")
+    def nodes_root():
+        return redirect("/nodes/enabled")
 
-    @app.get("/ha-policy")
-    def ha_page():
-        return render_template("ha.html", active="ha", page_title="高可用策略")
+    @app.get("/nodes/all")
+    def all_nodes_page():
+        return render_template("all_nodes.html", active="nodes_all", page_title="全部节点")
+
+    @app.get("/nodes/enabled")
+    def enabled_nodes_page():
+        return render_template(
+            "enabled_nodes.html",
+            active="nodes_enabled",
+            page_title="可用节点",
+        )
+
+    @app.get("/backup-nodes")
+    def backup_nodes_page():
+        return render_template(
+            "backup_nodes.html",
+            active="backup",
+            page_title="备用节点列表",
+        )
 
     @app.get("/standby-policy")
     def standby_page():

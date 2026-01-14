@@ -14,11 +14,24 @@
         <p class="hint">节点管理控制台</p>
       </div>
       <nav class="menu">
-        <a href="/nodes" class="{% if active == 'nodes' %}active{% endif %}">节点列表</a>
-        <a href="/ha-policy" class="{% if active == 'ha' %}active{% endif %}">高可用策略</a>
-        <a href="/standby-policy" class="{% if active == 'standby' %}active{% endif %}">备用节点策略</a>
-        <a href="/shadowsocks" class="{% if active == 'ss' %}active{% endif %}">Shadowsocks</a>
-        <a href="/gluetun-status" class="{% if active == 'status' %}active{% endif %}">Gluetun 状态</a>
+        <div class="menu-group">
+          <div class="menu-title">节点列表</div>
+          <a href="/nodes/all" class="{% if active == 'nodes_all' %}active{% endif %}">全部节点</a>
+          <a href="/nodes/enabled" class="{% if active == 'nodes_enabled' %}active{% endif %}">可用节点</a>
+        </div>
+        <div class="menu-group">
+          <div class="menu-title">备用节点</div>
+          <a href="/backup-nodes" class="{% if active == 'backup' %}active{% endif %}">备用节点列表</a>
+          <a href="/standby-policy" class="{% if active == 'standby' %}active{% endif %}">备用节点策略</a>
+        </div>
+        <div class="menu-group">
+          <div class="menu-title">代理设置</div>
+          <a href="/shadowsocks" class="{% if active == 'ss' %}active{% endif %}">Shadowsocks</a>
+        </div>
+        <div class="menu-group">
+          <div class="menu-title">状态</div>
+          <a href="/gluetun-status" class="{% if active == 'status' %}active{% endif %}">Gluetun 状态</a>
+        </div>
       </nav>
     </aside>
 

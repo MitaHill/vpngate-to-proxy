@@ -3,17 +3,12 @@ const { createApp } = Vue;
 const app = createApp({
   data() {
     return {
-      nodes: [],
-      source: 'vpngate',
-      vpngateLimit: 0,
-      vpngateTotal: 0,
       page: '',
-      probe: {
-        total: 0,
-        remaining: 0,
-        running: false,
-      },
-      policy: 'auto_first',
+      nodes: [],
+      nodesLimit: 500,
+      nodesTotal: 0,
+      backupNodes: [],
+      dragIndex: null,
       standby: {
         region: '',
         session_order: 'asc',
@@ -38,11 +33,14 @@ const app = createApp({
   },
   mounted() {
     this.page = document.getElementById('app')?.dataset?.page || '';
-    if (this.page === 'nodes') {
-      this.loadNodes();
+    if (this.page === 'nodes_all') {
+      this.loadAllNodes();
     }
-    if (this.page === 'ha') {
-      this.loadPolicy();
+    if (this.page === 'nodes_enabled') {
+      this.loadEnabledNodes();
+    }
+    if (this.page === 'backup') {
+      this.loadBackupNodes();
     }
     if (this.page === 'standby') {
       this.loadStandbyPolicy();
@@ -82,9 +80,6 @@ const app = createApp({
       return items;
     },
     regions() {
-      if (this.page === 'standby' && this.nodes.length && !this.nodes[0].ip) {
-        return this.nodes.map((node) => node.country).filter(Boolean);
-      }
       const set = new Set();
       for (const node of this.nodes) {
         if (node.country) {
@@ -95,33 +90,37 @@ const app = createApp({
     },
   },
   methods: {
-    async loadNodes(force = false) {
+    async loadAllNodes() {
       this.message = '';
-      this.stopProbe();
-      let res;
-      if (this.source === 'vpngate') {
-        const refresh = force ? '&refresh=1' : '';
-        res = await fetch(`/api/vpngate-nodes?limit=${this.vpngateLimit}${refresh}`);
-      } else {
-        res = await fetch(`/api/nodes?source=${this.source}`);
-      }
+      const res = await fetch(`/api/all-nodes?limit=${this.nodesLimit}`);
       if (!res.ok) {
-        this.message = '加载节点失败';
+        this.message = '加载全部节点失败';
         return;
       }
       const data = await res.json();
-      if (this.source === 'vpngate') {
-        this.nodes = data.items || [];
-        this.vpngateTotal = data.total || 0;
-        this.probe.total = data.total || 0;
-        this.probe.remaining = this.countRemaining();
-        this.startProbe();
-      } else {
-        this.nodes = data;
-        this.vpngateTotal = 0;
-        this.probe.total = 0;
-        this.probe.remaining = 0;
+      this.nodes = data.items || [];
+      this.nodesTotal = data.total || 0;
+    },
+    async loadEnabledNodes() {
+      this.message = '';
+      const res = await fetch(`/api/enabled-nodes?limit=${this.nodesLimit}`);
+      if (!res.ok) {
+        this.message = '加载可用节点失败';
+        return;
       }
+      const data = await res.json();
+      this.nodes = data.items || [];
+      this.nodesTotal = data.total || 0;
+    },
+    async loadBackupNodes() {
+      this.message = '';
+      const res = await fetch('/api/backup-nodes');
+      if (!res.ok) {
+        this.message = '加载备用节点失败';
+        return;
+      }
+      const data = await res.json();
+      this.backupNodes = data.items || [];
     },
     async loadStandbyPolicy() {
       const res = await fetch('/api/standby-policy');
@@ -154,27 +153,6 @@ const app = createApp({
       }
       this.message = '备用节点策略已更新';
     },
-    async loadPolicy() {
-      const res = await fetch('/api/ha-policy');
-      if (!res.ok) {
-        this.message = '加载策略失败';
-        return;
-      }
-      const data = await res.json();
-      this.policy = data.strategy || 'auto_first';
-    },
-    async updatePolicy() {
-      const res = await fetch('/api/ha-policy', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ strategy: this.policy }),
-      });
-      if (!res.ok) {
-        this.message = '更新策略失败';
-        return;
-      }
-      this.message = '策略已更新';
-    },
     async loadShadowsocks() {
       const res = await fetch('/api/shadowsocks');
       if (!res.ok) {
@@ -199,56 +177,34 @@ const app = createApp({
       }
       this.message = 'Shadowsocks 配置已更新并重启容器';
     },
-    async removeManual(ip) {
-      const res = await fetch(`/api/manual-nodes/${ip}`, { method: 'DELETE' });
-      if (!res.ok) {
-        this.message = '删除失败';
-        return;
-      }
-      this.message = '已删除';
-      await this.loadNodes();
-    },
-    async connect(ip) {
+    async connect(nodeKey) {
       this.message = '';
-      const source = this.source === 'vpngate' ? 'vpngate' : 'db';
       const res = await fetch('/api/connect', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ip, source }),
+        body: JSON.stringify({ node_key: nodeKey }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         this.message = data.error || '连接失败';
         return;
       }
-      this.message = `已切换到 ${ip}`;
+      this.message = '已切换节点';
+      if (this.page === 'backup') {
+        await this.loadBackupNodes();
+      }
     },
     statusText(node) {
-      if (node.probe_ok === null) {
-        return '检测中';
+      if (this.page === 'nodes_all') {
+        return '未检测';
       }
-      if (node.probe_ok === undefined) {
-        return '待检测';
-      }
-      if (typeof node.probe_ok === 'boolean') {
-        return node.probe_ok ? '可用' : '不可用';
-      }
-      return node.status === 1 ? '可用' : '可疑';
+      return '可用';
     },
     statusScore(node) {
-      if (node.probe_ok === true) {
-        return 2;
-      }
-      if (node.probe_ok === null) {
-        return 1;
-      }
-      if (node.probe_ok === false) {
+      if (this.page === 'nodes_all') {
         return 0;
       }
-      if (node.status !== undefined) {
-        return node.status === 1 ? 2 : 0;
-      }
-      return 1;
+      return 2;
     },
     toggleSort(key) {
       if (this.sort.key === key) {
@@ -265,47 +221,47 @@ const app = createApp({
       }
       return this.sort.dir === 'asc' ? '▲' : '▼';
     },
-    countRemaining() {
-      return this.nodes.filter(
-        (node) => node.probe_ok === undefined || node.probe_ok === null,
-      ).length;
+    onDragStart(index) {
+      if (this.backupNodes[index]?.slot === 0) {
+        return;
+      }
+      this.dragIndex = index;
     },
-    async probeNext() {
-      if (!this.probe.running || this.source !== 'vpngate') {
+    async onDrop(index) {
+      if (this.dragIndex === null || this.dragIndex === index) {
+        this.dragIndex = null;
         return;
       }
-      const res = await fetch(`/api/vpngate-probe?limit=${this.vpngateLimit}`);
-      if (!res.ok) {
-        this.probe.running = false;
+      if (this.backupNodes[index]?.slot === 0) {
+        this.dragIndex = null;
         return;
       }
-      const data = await res.json();
-      this.probe.total = data.total || this.probe.total;
-      this.probe.remaining = data.remaining ?? this.probe.remaining;
-      if (data.node) {
-        const key = `${data.node.ip}:${data.node.port}`;
-        const idx = this.nodes.findIndex(
-          (node) => `${node.ip}:${node.port}` === key,
-        );
-        if (idx >= 0) {
-          this.nodes[idx].probe_ok = data.node.probe_ok;
+      const item = this.backupNodes.splice(this.dragIndex, 1)[0];
+      this.backupNodes.splice(index, 0, item);
+      this.backupNodes = this.backupNodes.map((node, idx) => {
+        if (node.slot === 0) {
+          return node;
         }
-      }
-      if (data.done) {
-        this.probe.running = false;
-        return;
-      }
-      setTimeout(() => this.probeNext(), 800);
+        return { ...node, slot: idx };
+      });
+      this.dragIndex = null;
+      await this.persistBackupOrder();
     },
-    startProbe() {
-      if (this.source !== 'vpngate') {
-        return;
+    async persistBackupOrder() {
+      const order = this.backupNodes
+        .filter((node) => node.slot !== 0)
+        .map((node) => node.node_key);
+      const res = await fetch('/api/backup-order', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ order }),
+      });
+      if (!res.ok) {
+        this.message = '备用节点排序更新失败';
+      } else {
+        this.message = '备用节点顺序已更新';
+        await this.loadBackupNodes();
       }
-      this.probe.running = true;
-      this.probeNext();
-    },
-    stopProbe() {
-      this.probe.running = false;
     },
     async loadGluetunStatus() {
       const res = await fetch('/api/gluetun-status');

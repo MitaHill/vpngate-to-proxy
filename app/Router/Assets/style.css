@@ -45,6 +45,21 @@ body {
   margin-top: 16px;
 }
 
+.menu-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--border);
+}
+
+.menu-title {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--muted);
+}
+
 .menu a {
   color: var(--text);
   text-decoration: none;
@@ -62,6 +77,10 @@ body {
   border-color: var(--accent);
   color: var(--accent);
   background: #eef4fb;
+}
+
+.menu-group:last-child {
+  border-bottom: none;
 }
 
 .page {
@@ -131,6 +150,10 @@ thead th {
 tbody td {
   padding: 10px 8px;
   border-bottom: 1px solid var(--border);
+}
+
+tbody tr[draggable="true"] {
+  cursor: grab;
 }
 
 tbody td.country {
@@ -235,8 +258,7 @@ input, select, textarea {
   }
 
   .menu {
-    flex-direction: row;
-    flex-wrap: wrap;
+    flex-direction: column;
   }
 
   .header {

@@ -1,25 +1,15 @@
 {% extends "_layout.html" %}
 {% block controls %}
   <label>
-    来源
-    <select v-model="source" @change="loadNodes()">
-      <option value="vpngate">VPNGate 实时</option>
-      <option value="all">全部</option>
-      <option value="auto">自动采集</option>
-      <option value="manual">手动添加</option>
-    </select>
-  </label>
-  <label v-if="source === 'vpngate'">
     显示数量
-    <input v-model.number="vpngateLimit" type="number" min="0" max="5000" @change="loadNodes()" />
+    <input v-model.number="nodesLimit" type="number" min="0" max="5000" @change="loadEnabledNodes()" />
   </label>
-  <span v-if="source === 'vpngate'" class="hint">显示 [[ vpngateLimit === 0 ? '全部' : vpngateLimit ]] / [[ vpngateTotal ]]</span>
-  <span v-if="source === 'vpngate'" class="hint">检测剩余 [[ probe.remaining ]]</span>
-  <button type="button" @click="loadNodes(true)">刷新</button>
+  <span class="hint">显示 [[ nodesLimit === 0 ? '全部' : nodesLimit ]] / [[ nodesTotal ]]</span>
+  <button type="button" @click="loadEnabledNodes()">刷新</button>
 {% endblock %}
 {% block content %}
   <section class="panel">
-    <h2>节点列表</h2>
+    <h2>可用节点</h2>
     <div class="table-wrap">
       <table>
         <thead>
@@ -34,18 +24,15 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="node in sortedNodes" :key="`${node.ip}:${node.port}`">
+          <tr v-for="node in sortedNodes" :key="node.node_key">
             <td>[[ node.ip ]]:[[ node.port ]]</td>
             <td>[[ node.sessions ?? '-' ]]</td>
             <td class="country" :title="node.country || '-'">[[ node.country || '-' ]]</td>
             <td>[[ node.score ?? '-' ]]</td>
-            <td>[[ node.source ]]</td>
-            <td>
-              <span>[[ statusText(node) ]]</span>
-            </td>
+            <td>VPNGate</td>
+            <td><span>[[ statusText(node) ]]</span></td>
             <td class="actions">
-              <button type="button" @click="connect(node.ip)">连接</button>
-              <button v-if="node.source === 'manual'" type="button" class="ghost" @click="removeManual(node.ip)">删除</button>
+              <button type="button" @click="connect(node.node_key)">连接</button>
             </td>
           </tr>
         </tbody>

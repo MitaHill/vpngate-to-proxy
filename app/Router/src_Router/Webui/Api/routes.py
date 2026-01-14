@@ -6,14 +6,11 @@ from flask import Blueprint, jsonify, request
 from ..Db.manager import WebDB
 from ..Gluetun.status import GluetunStatus
 from ..Ovpn.patch import ensure_data_ciphers
-from ..Util.validate import parse_int, parse_ip, parse_port, require_fields
-from ..Vpgate.cache import VpngateCache
-from ..Vpgate.probe import probe_node
+from ..Util.validate import parse_int, parse_port, require_fields
 from .docker_ops import DockerOps
 
 
 api = Blueprint("api", __name__)
-vpngate_cache = VpngateCache()
 
 
 def _write_ovpn(path: str, config: str) -> None:
@@ -25,6 +22,18 @@ def _write_ovpn(path: str, config: str) -> None:
     os.replace(tmp_path, path)
 
 
+def _parse_limit(raw, default):
+    try:
+        limit = parse_int(raw, default)
+    except ValueError as exc:
+        raise ValueError(str(exc))
+    if limit is None:
+        limit = default
+    if limit < 0:
+        raise ValueError("invalid limit")
+    return None if limit == 0 else limit
+
+
 def register_routes(app, settings):
     db = WebDB(settings.db_path)
     docker_ops = DockerOps()
@@ -34,125 +43,43 @@ def register_routes(app, settings):
         settings.gluetun_log_lines,
     )
 
-    @api.get("/nodes")
-    def list_nodes():
-        source = request.args.get("source", "all")
-        if source not in {"all", "auto", "manual"}:
-            return jsonify({"error": "invalid source"}), 400
-        nodes = db.list_nodes(source)
-        return jsonify(nodes)
+    @api.get("/all-nodes")
+    def list_all_nodes():
+        try:
+            limit = _parse_limit(request.args.get("limit"), settings.nodes_limit)
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        nodes = db.list_all_nodes(limit)
+        total = db.count_all_nodes()
+        return jsonify({"total": total, "items": nodes})
+
+    @api.get("/enabled-nodes")
+    def list_enabled_nodes():
+        try:
+            limit = _parse_limit(request.args.get("limit"), settings.nodes_limit)
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        nodes = db.list_enabled_nodes(limit)
+        total = db.count_enabled_nodes()
+        return jsonify({"total": total, "items": nodes})
+
+    @api.get("/backup-nodes")
+    def list_backup_nodes():
+        return jsonify({"items": db.list_backup_nodes()})
+
+    @api.put("/backup-order")
+    def update_backup_order():
+        payload = request.get_json(silent=True) or {}
+        order = payload.get("order") or []
+        if not isinstance(order, list):
+            return jsonify({"error": "invalid order"}), 400
+        keys = [str(item) for item in order if item]
+        db.update_backup_order(keys)
+        return jsonify({"status": "ok"})
 
     @api.get("/regions")
     def list_regions():
         return jsonify({"regions": db.list_regions()})
-
-    @api.get("/vpngate-nodes")
-    def list_vpngate_nodes():
-        try:
-            limit = parse_int(request.args.get("limit"), settings.vpngate_limit)
-        except ValueError as exc:
-            return jsonify({"error": str(exc)}), 400
-        if limit is None:
-            limit = settings.vpngate_limit
-        if limit < 0:
-            return jsonify({"error": "invalid limit"}), 400
-        limit = None if limit == 0 else limit
-        if request.args.get("refresh") == "1":
-            vpngate_cache.refresh(settings.vpngate_url)
-
-        nodes, total = vpngate_cache.get_nodes(
-            settings.vpngate_url,
-            settings.vpngate_cache_ttl,
-            limit,
-        )
-        nodes.sort(key=lambda n: (n.get("sessions", 0), -n.get("score", 0)))
-        for node in nodes:
-            node["source"] = "vpngate"
-        return jsonify({"total": total, "items": nodes})
-
-    @api.get("/vpngate-probe")
-    def probe_vpngate_next():
-        try:
-            limit = parse_int(request.args.get("limit"), settings.vpngate_limit)
-        except ValueError as exc:
-            return jsonify({"error": str(exc)}), 400
-        if limit is None:
-            limit = settings.vpngate_limit
-        if limit < 0:
-            return jsonify({"error": "invalid limit"}), 400
-        limit = None if limit == 0 else limit
-
-        node, key, total = vpngate_cache.next_probe_candidate(
-            settings.vpngate_url,
-            settings.vpngate_cache_ttl,
-            limit,
-        )
-        if not node:
-            remaining = vpngate_cache.remaining_unprobed(limit)
-            return jsonify({"done": True, "total": total, "remaining": remaining})
-
-        try:
-            ok = probe_node(node, settings.probe_timeout)
-        except Exception:
-            ok = False
-        vpngate_cache.set_probe_result(key, ok)
-        remaining = vpngate_cache.remaining_unprobed(limit)
-        node.update({"probe_ok": ok})
-        return jsonify(
-            {
-                "done": False,
-                "node": node,
-                "total": total,
-                "remaining": remaining,
-            }
-        )
-
-    @api.post("/manual-nodes")
-    def add_manual_node():
-        payload = request.get_json(silent=True) or {}
-        try:
-            require_fields(payload, ["ip", "port", "ovpn_config"])
-            ip = parse_ip(payload.get("ip"))
-            port = parse_port(payload.get("port"))
-            score = parse_int(payload.get("score"), 0)
-            sessions = parse_int(payload.get("sessions"), 0)
-            country = (payload.get("country") or "").strip()
-            ovpn_config = payload.get("ovpn_config", "").strip()
-            node = {
-                "ip": ip,
-                "port": port,
-                "score": score,
-                "sessions": sessions,
-                "country": country,
-                "ovpn_config": ovpn_config,
-                "operator": "manual",
-            }
-            db.add_manual_node(node)
-        except ValueError as exc:
-            return jsonify({"error": str(exc)}), 400
-        return jsonify({"status": "ok"})
-
-    @api.delete("/manual-nodes/<ip>")
-    def delete_manual_node(ip: str):
-        try:
-            ip = parse_ip(ip)
-        except ValueError as exc:
-            return jsonify({"error": str(exc)}), 400
-        db.delete_manual_node(ip)
-        return jsonify({"status": "ok"})
-
-    @api.get("/ha-policy")
-    def get_policy():
-        return jsonify({"strategy": db.get_policy()})
-
-    @api.put("/ha-policy")
-    def set_policy():
-        payload = request.get_json(silent=True) or {}
-        strategy = (payload.get("strategy") or "").strip()
-        if strategy not in {"auto_first", "manual_first", "mixed"}:
-            return jsonify({"error": "invalid strategy"}), 400
-        db.set_policy(strategy)
-        return jsonify({"status": "ok"})
 
     @api.get("/standby-policy")
     def get_standby_policy():
@@ -220,24 +147,22 @@ def register_routes(app, settings):
     @api.post("/connect")
     def connect_node():
         payload = request.get_json(silent=True) or {}
-        ip = payload.get("ip")
-        source = payload.get("source", "db")
-        if not ip:
-            return jsonify({"error": "missing ip"}), 400
-        if source == "vpngate":
-            ovpn_config = vpngate_cache.get_config(ip)
-            if not ovpn_config:
-                return jsonify({"error": "vpngate config not found"}), 404
-        else:
-            node = db.get_node_with_config(ip)
-            if not node:
-                return jsonify({"error": "node not found"}), 404
-            if not node.get("ovpn_config"):
-                return jsonify({"error": "ovpn_config missing"}), 400
-            ovpn_config = node["ovpn_config"]
+        node_key = payload.get("node_key")
+        if not node_key:
+            return jsonify({"error": "missing node_key"}), 400
+
+        node = db.get_node_by_key("enabled_nodes", node_key)
+        if not node:
+            node = db.get_node_by_key("all_nodes", node_key)
+        if not node:
+            return jsonify({"error": "node not found"}), 404
+        if not node.get("ovpn_config"):
+            return jsonify({"error": "ovpn_config missing"}), 400
+
         try:
-            _write_ovpn(settings.ovpn_path, ovpn_config)
+            _write_ovpn(settings.ovpn_path, node["ovpn_config"])
             docker_ops.restart(settings.gluetun_container)
+            db.set_current_node(node)
         except Exception as exc:
             logging.exception("Connect failed")
             return jsonify({"error": str(exc)}), 500

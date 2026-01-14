@@ -1,0 +1,40 @@
+{% extends "_layout.html" %}
+{% block controls %}
+  <button type="button" @click="loadBackupNodes()">刷新</button>
+{% endblock %}
+{% block content %}
+  <section class="panel">
+    <h2>备用节点列表</h2>
+    <span class="hint">序号 0 为当前连接节点，1~10 可拖动调整顺序</span>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>序号</th>
+            <th>服务器IP</th>
+            <th>会话数</th>
+            <th>国家/地区</th>
+            <th>总分</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="(node, index) in backupNodes" :key="node.slot"
+              :draggable="node.slot !== 0"
+              @dragstart="onDragStart(index)"
+              @dragover.prevent
+              @drop="onDrop(index)">
+            <td>[[ node.slot ]]</td>
+            <td>[[ node.ip || '-' ]]:[[ node.port || '-' ]]</td>
+            <td>[[ node.sessions ?? '-' ]]</td>
+            <td class="country" :title="node.country || '-'">[[ node.country || '-' ]]</td>
+            <td>[[ node.score ?? '-' ]]</td>
+            <td class="actions">
+              <button type="button" @click="connect(node.node_key)">连接</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endblock %}

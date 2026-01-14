@@ -24,31 +24,50 @@ class WebDB:
             cur.execute("PRAGMA busy_timeout=30000;")
             cur.execute(
                 """
-                CREATE TABLE IF NOT EXISTS manual_nodes (
-                    ip TEXT PRIMARY KEY,
+                CREATE TABLE IF NOT EXISTS all_nodes (
+                    node_key TEXT PRIMARY KEY,
+                    ip TEXT,
                     port INTEGER,
                     score INTEGER,
                     country TEXT,
                     sessions INTEGER,
                     operator TEXT,
                     ovpn_config TEXT,
-                    fail_count INTEGER DEFAULT 0,
-                    last_fail_at TEXT,
-                    status INTEGER DEFAULT 1,
-                    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+                    raw_json TEXT,
+                    updated_at TEXT DEFAULT CURRENT_TIMESTAMP
                 )
                 """
             )
             cur.execute(
                 """
-                CREATE TABLE IF NOT EXISTS ha_policy (
-                    id INTEGER PRIMARY KEY,
-                    strategy TEXT NOT NULL
+                CREATE TABLE IF NOT EXISTS enabled_nodes (
+                    node_key TEXT PRIMARY KEY,
+                    ip TEXT,
+                    port INTEGER,
+                    score INTEGER,
+                    country TEXT,
+                    sessions INTEGER,
+                    operator TEXT,
+                    ovpn_config TEXT,
+                    checked_at TEXT
                 )
                 """
             )
             cur.execute(
-                "INSERT OR IGNORE INTO ha_policy (id, strategy) VALUES (1, 'auto_first');"
+                """
+                CREATE TABLE IF NOT EXISTS backup_nodes (
+                    slot INTEGER PRIMARY KEY,
+                    node_key TEXT,
+                    ip TEXT,
+                    port INTEGER,
+                    score INTEGER,
+                    country TEXT,
+                    sessions INTEGER,
+                    operator TEXT,
+                    ovpn_config TEXT,
+                    updated_at TEXT
+                )
+                """
             )
             cur.execute(
                 """
@@ -81,120 +100,98 @@ class WebDB:
                 VALUES (1, 'chacha20-ietf-poly1305', 'vpngate', 8388)
                 """
             )
-            self._ensure_columns(
-                cur,
-                "proxies",
-                {
-                    "country": "TEXT",
-                    "sessions": "INTEGER",
-                },
-            )
-            self._ensure_columns(
-                cur,
-                "manual_nodes",
-                {
-                    "country": "TEXT",
-                    "sessions": "INTEGER",
-                },
-            )
             self.conn.commit()
 
-    def _ensure_columns(self, cur, table: str, columns):
-        cur.execute(f"PRAGMA table_info({table});")
-        existing = {row[1] for row in cur.fetchall()}
-        for name, col_type in columns.items():
-            if name not in existing:
-                cur.execute(f"ALTER TABLE {table} ADD COLUMN {name} {col_type};")
-
-    def list_nodes(self, source: str):
+    def list_all_nodes(self, limit: int | None = None):
         with self.lock:
             cur = self.conn.cursor()
-            if source == "manual":
-                cur.execute(
-                    """
-                    SELECT ip, port, score, country, sessions, operator, fail_count, status, created_at, 'manual' AS source
-                    FROM manual_nodes
-                    ORDER BY sessions ASC, score DESC
-                    """
-                )
-            elif source == "auto":
-                cur.execute(
-                    """
-                    SELECT ip, port, score, country, sessions, operator, fail_count, status, created_at, 'auto' AS source
-                    FROM proxies
-                    ORDER BY sessions ASC, score DESC
-                    """
-                )
+            sql = """
+                SELECT node_key, ip, port, score, country, sessions, operator, ovpn_config, updated_at
+                FROM all_nodes
+            """
+            if limit:
+                sql += " LIMIT ?"
+                cur.execute(sql, (limit,))
             else:
-                cur.execute(
-                    """
-                    SELECT ip, port, score, country, sessions, operator, fail_count, status, created_at, 'manual' AS source
-                    FROM manual_nodes
-                    UNION ALL
-                    SELECT ip, port, score, country, sessions, operator, fail_count, status, created_at, 'auto' AS source
-                    FROM proxies
-                    ORDER BY sessions ASC, score DESC
-                    """
-                )
+                cur.execute(sql)
             return [dict(row) for row in cur.fetchall()]
 
-    def list_regions(self):
+    def count_all_nodes(self) -> int:
+        with self.lock:
+            cur = self.conn.cursor()
+            cur.execute("SELECT COUNT(1) FROM all_nodes")
+            return cur.fetchone()[0]
+
+    def list_enabled_nodes(self, limit: int | None = None):
+        with self.lock:
+            cur = self.conn.cursor()
+            sql = """
+                SELECT node_key, ip, port, score, country, sessions, operator, ovpn_config, checked_at
+                FROM enabled_nodes
+            """
+            if limit:
+                sql += " LIMIT ?"
+                cur.execute(sql, (limit,))
+            else:
+                cur.execute(sql)
+            return [dict(row) for row in cur.fetchall()]
+
+    def count_enabled_nodes(self) -> int:
+        with self.lock:
+            cur = self.conn.cursor()
+            cur.execute("SELECT COUNT(1) FROM enabled_nodes")
+            return cur.fetchone()[0]
+
+    def list_backup_nodes(self):
         with self.lock:
             cur = self.conn.cursor()
             cur.execute(
                 """
-                SELECT DISTINCT country FROM (
-                    SELECT country FROM proxies WHERE country IS NOT NULL AND country != ''
-                    UNION ALL
-                    SELECT country FROM manual_nodes WHERE country IS NOT NULL AND country != ''
-                )
-                ORDER BY country ASC
+                SELECT slot, node_key, ip, port, score, country, sessions, operator, ovpn_config, updated_at
+                FROM backup_nodes
+                ORDER BY slot ASC
                 """
             )
-            return [row[0] for row in cur.fetchall()]
+            return [dict(row) for row in cur.fetchall()]
 
-    def add_manual_node(self, node):
+    def update_backup_order(self, ordered_keys):
         with self.lock:
             cur = self.conn.cursor()
             cur.execute(
+                "SELECT node_key, ip, port, score, country, sessions, operator, ovpn_config FROM backup_nodes WHERE slot != 0"
+            )
+            rows = [dict(row) for row in cur.fetchall()]
+            row_map = {row["node_key"]: row for row in rows if row.get("node_key")}
+            new_rows = []
+            for slot, key in enumerate(ordered_keys, start=1):
+                if slot > 10:
+                    break
+                if key in row_map:
+                    row = row_map[key]
+                    row["slot"] = slot
+                    new_rows.append(row)
+            cur.execute("DELETE FROM backup_nodes WHERE slot != 0")
+            cur.executemany(
                 """
-                INSERT OR REPLACE INTO manual_nodes (
-                    ip, port, score, country, sessions, operator, ovpn_config,
-                    fail_count, last_fail_at, status, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, NULL, 1, ?)
+                INSERT INTO backup_nodes (
+                    slot, node_key, ip, port, score, country, sessions, operator, ovpn_config, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (
-                    node["ip"],
-                    node["port"],
-                    node.get("score"),
-                    node.get("country"),
-                    node.get("sessions"),
-                    node.get("operator", "manual"),
-                    node["ovpn_config"],
-                    datetime.utcnow().isoformat(),
-                ),
-            )
-            self.conn.commit()
-
-    def delete_manual_node(self, ip: str):
-        with self.lock:
-            cur = self.conn.cursor()
-            cur.execute("DELETE FROM manual_nodes WHERE ip = ?", (ip,))
-            self.conn.commit()
-
-    def get_policy(self):
-        with self.lock:
-            cur = self.conn.cursor()
-            cur.execute("SELECT strategy FROM ha_policy WHERE id = 1")
-            row = cur.fetchone()
-            return row[0] if row else "auto_first"
-
-    def set_policy(self, strategy: str):
-        with self.lock:
-            cur = self.conn.cursor()
-            cur.execute(
-                "UPDATE ha_policy SET strategy = ? WHERE id = 1",
-                (strategy,),
+                [
+                    (
+                        row["slot"],
+                        row["node_key"],
+                        row.get("ip"),
+                        row.get("port"),
+                        row.get("score"),
+                        row.get("country"),
+                        row.get("sessions"),
+                        row.get("operator"),
+                        row.get("ovpn_config"),
+                        datetime.utcnow().isoformat(),
+                    )
+                    for row in new_rows
+                ],
             )
             self.conn.commit()
 
@@ -234,27 +231,52 @@ class WebDB:
             )
             self.conn.commit()
 
-    def get_node_with_config(self, ip: str):
+    def get_node_by_key(self, table: str, node_key: str):
+        with self.lock:
+            cur = self.conn.cursor()
+            cur.execute(
+                f"""
+                SELECT node_key, ip, port, score, country, sessions, operator, ovpn_config
+                FROM {table}
+                WHERE node_key = ?
+                """,
+                (node_key,),
+            )
+            row = cur.fetchone()
+            return dict(row) if row else None
+
+    def set_current_node(self, node):
         with self.lock:
             cur = self.conn.cursor()
             cur.execute(
                 """
-                SELECT ip, port, score, country, sessions, operator, ovpn_config, fail_count, status, 'auto' AS source
-                FROM proxies
-                WHERE ip = ?
+                INSERT OR REPLACE INTO backup_nodes (
+                    slot, node_key, ip, port, score, country, sessions, operator, ovpn_config, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (ip,),
+                (
+                    0,
+                    node.get("node_key"),
+                    node.get("ip"),
+                    node.get("port"),
+                    node.get("score"),
+                    node.get("country"),
+                    node.get("sessions"),
+                    node.get("operator"),
+                    node.get("ovpn_config"),
+                    datetime.utcnow().isoformat(),
+                ),
             )
-            row = cur.fetchone()
-            if row:
-                return dict(row)
+            self.conn.commit()
+
+    def list_regions(self):
+        with self.lock:
+            cur = self.conn.cursor()
             cur.execute(
                 """
-                SELECT ip, port, score, country, sessions, operator, ovpn_config, fail_count, status, 'manual' AS source
-                FROM manual_nodes
-                WHERE ip = ?
-                """,
-                (ip,),
+                SELECT DISTINCT country FROM enabled_nodes
+                WHERE country IS NOT NULL AND country != ''
+                ORDER BY country ASC
+                """
             )
-            row = cur.fetchone()
-            return dict(row) if row else None
+            return [row[0] for row in cur.fetchall()]
