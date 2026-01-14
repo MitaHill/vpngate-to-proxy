@@ -66,7 +66,11 @@ def register_routes(app, settings):
 
     @api.get("/backup-nodes")
     def list_backup_nodes():
-        return jsonify({"items": db.list_backup_nodes()})
+        items = db.list_backup_nodes()
+        policy = db.get_standby_policy()
+        if policy.get("exclude_official"):
+            items = [item for item in items if not _is_official(item.get("ip"))]
+        return jsonify({"items": items})
 
     @api.put("/backup-order")
     def update_backup_order():
