@@ -1,8 +1,6 @@
 x-service-defaults: &service-defaults
   restart: unless-stopped
 
-x-vpn-volume: &vpn-volume "vpn-data:/config"
-
 x-gluetun-env: &gluetun-env
   VPN_SERVICE_PROVIDER: custom
   VPN_TYPE: openvpn
@@ -55,7 +53,7 @@ services:
       - NET_ADMIN
     privileged: true
     volumes:
-      - *vpn-volume
+      - ../vpn-data:/config
     ports:
       - "${SHADOWSOCKS_PORT}:${SHADOWSOCKS_PORT}"
     environment: *gluetun-env
@@ -68,12 +66,7 @@ services:
       - gluetun
     environment: *manager-env
     volumes:
-      - *vpn-volume
+      - ../vpn-data:/config
       - /var/run/docker.sock:/var/run/docker.sock
     ports:
       - "${WEB_PORT}:8080"
-
-volumes:
-  vpn-data:
-    external: true
-    name: vpn-data
