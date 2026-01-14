@@ -44,6 +44,14 @@ class DBManager:
             self.conn.commit()
 
     def replace_proxies(self, proxies):
+        deduped = []
+        seen = set()
+        for proxy in proxies:
+            ip = proxy["ip"]
+            if ip in seen:
+                continue
+            seen.add(ip)
+            deduped.append(proxy)
         with self.lock:
             cur = self.conn.cursor()
             cur.execute("DELETE FROM proxies;")
@@ -61,7 +69,7 @@ class DBManager:
                         p["operator"],
                         p["ovpn_config"],
                     )
-                    for p in proxies
+                    for p in deduped
                 ],
             )
             self.conn.commit()
