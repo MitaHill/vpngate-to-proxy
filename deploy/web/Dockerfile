@@ -9,4 +9,4 @@ RUN pip install --no-cache-dir -r /app/Router/requirements.web.txt
 COPY app/Router/ /app/Router/
 RUN mkdir -p /app/Router/logs/web
 
-CMD ["python", "-u", "src_Router/WebServer/web_main.py"]
+CMD ["python", "-u", "-m", "src_Router.WebServer.web_main"]
