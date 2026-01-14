@@ -70,11 +70,11 @@
           </thead>
           <tbody>
             <tr v-for="node in nodes" :key="node.ip">
-              <td>{{ node.ip }}:{{ node.port }}</td>
-              <td>{{ node.sessions ?? '-' }}</td>
-              <td>{{ node.country || '-' }}</td>
-              <td>{{ node.score ?? '-' }}</td>
-              <td>{{ node.source }}</td>
+              <td>[[ node.ip ]]:[[ node.port ]]</td>
+              <td>[[ node.sessions ?? '-' ]]</td>
+              <td>[[ node.country || '-' ]]</td>
+              <td>[[ node.score ?? '-' ]]</td>
+              <td>[[ node.source ]]</td>
               <td>
                 <span v-if="node.status === 1">可用</span>
                 <span v-else>可疑</span>
@@ -116,7 +116,7 @@
       </form>
     </section>
 
-    <p class="status" v-if="message">{{ message }}</p>
+    <p class="status" v-if="message">[[ message ]]</p>
   </div>
 
   <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>

@@ -1,6 +1,6 @@
 const { createApp } = Vue;
 
-createApp({
+const app = createApp({
   data() {
     return {
       nodes: [],
@@ -122,4 +122,7 @@ createApp({
       this.message = `已切换到 ${ip}`;
     },
   },
-}).mount('#app');
+});
+
+app.config.compilerOptions.delimiters = ['[[', ']]'];
+app.mount('#app');

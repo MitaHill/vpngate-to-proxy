@@ -1,9 +1,9 @@
 import logging
 
-from src_Web.Cfg.env import load_env
-from src_Web.Cfg.settings import load_settings
-from src_Web.Log.setup import setup_logging
-from src_Web.Api.app import create_app
+from src_Router.Webui.Cfg.env import load_env
+from src_Router.Webui.Cfg.settings import load_settings
+from src_Router.Webui.Log.setup import setup_logging
+from src_Router.Webui.Api.app import create_app
 
 
 def main() -> None:

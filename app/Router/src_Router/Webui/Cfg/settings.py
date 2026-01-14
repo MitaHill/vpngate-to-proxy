@@ -21,6 +21,6 @@ def load_settings() -> Settings:
         gluetun_container=get_env_str("GLUETUN_CONTAINER_NAME", "gluetun"),
         host=get_env_str("WEB_HOST", "0.0.0.0"),
         port=get_env_int("WEB_PORT", 8080),
-        log_dir=get_env_str("LOG_DIR", "/app/Router/Web/logs"),
+        log_dir=get_env_str("LOG_DIR", "/app/Router/logs/web"),
         web_password=get_env_str("WEB_PASSWORD", "kindmita"),
     )
