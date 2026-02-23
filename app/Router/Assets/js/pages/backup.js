@@ -35,11 +35,14 @@ export function backupMethods() {
       }
       const item = this.backupNodes.splice(this.dragIndex, 1)[0];
       this.backupNodes.splice(index, 0, item);
-      this.backupNodes = this.backupNodes.map((node, idx) => {
+      let nextSlot = 1;
+      this.backupNodes = this.backupNodes.map((node) => {
         if (node.slot === 0) {
           return node;
         }
-        return { ...node, slot: idx };
+        const mapped = { ...node, slot: nextSlot };
+        nextSlot += 1;
+        return mapped;
       });
       this.dragIndex = null;
       await this.persistBackupOrder();

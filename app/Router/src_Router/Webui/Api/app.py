@@ -1,4 +1,5 @@
 import base64
+import hmac
 
 from flask import Flask, render_template, request, Response, redirect
 
@@ -20,8 +21,11 @@ def create_app(settings) -> Flask:
             encoded = auth.split(" ", 1)[1].strip()
             try:
                 decoded = base64.b64decode(encoded).decode("utf-8")
-                _, password = decoded.split(":", 1)
-                if password == settings.web_password:
+                username, password = decoded.split(":", 1)
+                if hmac.compare_digest(username, settings.web_username) and hmac.compare_digest(
+                    password,
+                    settings.web_password,
+                ):
                     return None
             except Exception:
                 pass

@@ -40,11 +40,12 @@ services:
       - OVPN_PATH=/config/client.ovpn
       - DB_PATH=/config/proxies.db
       - VPNGATE_URL=https://www.vpngate.net/api/iphone/
-      - TEST_URL=http://www.google.com/generate_204
+      - TEST_URL=https://www.google.com/generate_204
       - SOCKS_HOST=${SOCKS_HOST:-127.0.0.1:1080}
       - WEB_HOST=0.0.0.0
       - WEB_PORT=8080
-      - WEB_PASSWORD=${WEB_PASSWORD:-kindmita}
+      - WEB_USERNAME=${WEB_USERNAME:-admin}
+      - WEB_PASSWORD=${WEB_PASSWORD:?WEB_PASSWORD is required}
       - GLUETUN_LOG_LINES=${GLUETUN_LOG_LINES:-200}
       - WEB_NODES_LIMIT=${WEB_NODES_LIMIT:-500}
       - SHADOWSOCKS_SERVER=${SHADOWSOCKS_SERVER:-gluetun}

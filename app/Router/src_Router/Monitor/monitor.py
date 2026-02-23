@@ -32,6 +32,7 @@ class Monitor:
         }
         self.current_key = None
         self.fail_streak = 0
+        self.unhealthy_until = {}
 
     def run(self):
         self._ensure_current_proxy()
@@ -43,7 +44,10 @@ class Monitor:
                 self.fail_streak += 1
                 logging.warning("Connectivity failure count: %d", self.fail_streak)
                 if self.fail_streak >= self.fail_threshold:
-                    self._failover()
+                    try:
+                        self._failover()
+                    except Exception:
+                        logging.exception("Failover failed")
                     self.fail_streak = 0
             time.sleep(self.check_interval)
 
@@ -51,19 +55,22 @@ class Monitor:
         while True:
             candidate = self._pick_initial()
             if candidate:
-                self._apply_candidate(candidate)
-                return
-            logging.warning("No candidate available, waiting...")
+                try:
+                    self._apply_candidate(candidate)
+                    return
+                except Exception:
+                    logging.exception("Initial proxy apply failed")
+            logging.warning("No usable candidate available, waiting...")
             time.sleep(5)
 
     def _failover(self):
         if self.current_key:
-            self.db.remove_enabled_node(self.current_key)
-            self.db.remove_backup_node(self.current_key)
+            self.unhealthy_until[self.current_key] = time.monotonic() + self.cool_down
 
         candidate = self._pick_next()
         if not candidate:
-            raise RuntimeError("No available candidate for failover")
+            logging.error("No available candidate for failover")
+            return
         self._apply_candidate(candidate)
 
     def _apply_candidate(self, candidate):
@@ -96,7 +103,7 @@ class Monitor:
         for node in self.db.list_backup_nodes():
             if node.get("slot") == 0:
                 continue
-            if node.get("node_key"):
+            if node.get("node_key") and not self._is_in_cool_down(node.get("node_key")):
                 return node
         return None
 
@@ -104,4 +111,20 @@ class Monitor:
         enabled = self.db.list_enabled_nodes()
         if not enabled:
             return None
-        return enabled[0]
+        for node in enabled:
+            key = node.get("node_key")
+            if key and not self._is_in_cool_down(key):
+                return node
+        return None
+
+    def _is_in_cool_down(self, node_key: str | None) -> bool:
+        if not node_key:
+            return False
+        until = self.unhealthy_until.get(node_key)
+        if not until:
+            return False
+        now = time.monotonic()
+        if now >= until:
+            self.unhealthy_until.pop(node_key, None)
+            return False
+        return True

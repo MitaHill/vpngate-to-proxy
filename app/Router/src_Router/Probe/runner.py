@@ -7,9 +7,9 @@ from .tcp import is_reachable
 class ProbeRunner:
     def __init__(self, db, timeout: int, attempts: int, workers: int):
         self.db = db
-        self.timeout = timeout
-        self.attempts = attempts
-        self.workers = workers
+        self.timeout = max(1, timeout)
+        self.attempts = max(1, attempts)
+        self.workers = max(1, workers)
 
     def probe_all(self) -> int:
         nodes = self.db.list_all_nodes()
@@ -39,8 +39,7 @@ class ProbeRunner:
         return len(reachable)
 
     def _check_node(self, node) -> bool:
-        success = False
         for _ in range(self.attempts):
             if is_reachable(node["ip"], node["port"], self.timeout):
-                success = True
-        return success
+                return True
+        return False

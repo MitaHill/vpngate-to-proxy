@@ -3,6 +3,9 @@ import threading
 from datetime import datetime
 
 
+ALLOWED_NODE_TABLES = {"all_nodes", "enabled_nodes", "backup_nodes"}
+
+
 class WebDB:
     def __init__(self, db_path: str):
         self.db_path = db_path
@@ -292,6 +295,8 @@ class WebDB:
             self.conn.commit()
 
     def get_node_by_key(self, table: str, node_key: str):
+        if table not in ALLOWED_NODE_TABLES:
+            raise ValueError(f"Unsupported table: {table}")
         with self.lock:
             cur = self.conn.cursor()
             cur.execute(
